@@ -12,9 +12,27 @@
         [x-cloak] {
             display: none !important;
         }
+        /* Panou lateral (drawer) pentru adăugare / editare */
+        .drawer-scrim { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 40; }
+        .drawer-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(28rem, 100vw); background: #fff; z-index: 50;
+            box-shadow: -12px 0 40px rgba(15, 23, 42, .25); overflow-y: auto; display: flex; flex-direction: column; }
+        .drawer-head { position: sticky; top: 0; z-index: 1; background: #fff; display: flex; justify-content: space-between;
+            align-items: flex-start; gap: 12px; padding: 20px 24px; border-bottom: 1px solid #e2e8f0; }
+        .drawer-body { padding: 20px 24px; flex: 1; }
+        .drawer-foot { position: sticky; bottom: 0; background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px;
+            display: flex; justify-content: flex-end; gap: 8px; }
+        .drawer-panel input:focus, .drawer-panel select:focus, .drawer-panel textarea:focus { outline: 2px solid #4f46e5; outline-offset: 1px; }
     </style>
 </head>
-<body class="bg-slate-100 font-sans text-slate-800" x-data="academicApp">
+<body class="bg-slate-100 font-sans text-slate-800" x-data="academicApp" @keydown.escape.window="drawer && closeDrawer()">
+
+    <!-- Fundal întunecat pentru panoul lateral + notificări -->
+    <div x-show="drawer" x-cloak x-transition.opacity @click="closeDrawer()" class="drawer-scrim" aria-hidden="true"></div>
+    <div x-show="toastMsg" x-cloak x-transition role="status" :class="toastKind === 'error' ? 'bg-red-700' : 'bg-slate-900'"
+         class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] text-white text-sm rounded-xl px-5 py-3 shadow-xl flex items-center gap-3">
+        <i class="fa-solid" :class="toastKind === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check text-emerald-400'"></i>
+        <span x-text="toastMsg"></span>
+    </div>
 
     <div class="flex h-screen overflow-hidden">
 
@@ -109,10 +127,16 @@
 
                 <!-- PROGRAME DE STUDII VIEW -->
                 <div x-show="currentTab === 'studyPrograms'" x-cloak class="space-y-6">
+                    <div class="flex items-center justify-between gap-3">
+                    <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="studyPrograms.length"></span> programe de studii</p>
+                    <div class="flex gap-2"><button type="button" @click="openDrawer('studyProgram')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă program</button></div>
+                    </div>
+                    
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div class="bg-white p-5 rounded-xl border shadow-sm space-y-4 h-fit">
-                            <h3 class="font-bold text-slate-700 border-b pb-2" x-text="isEditingStudyProgram ? 'Editare Program' : 'Adaugă Program de Studii'"></h3>
-                            <form @submit.prevent="submitStudyProgram" class="space-y-3">
+                        <div x-show="drawer === 'studyProgram'" x-cloak data-drawer="studyProgram" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="isEditingStudyProgram ? 'Editare' : 'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="isEditingStudyProgram ? 'Editare Program' : 'Adaugă Program de Studii'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="submitStudyProgram" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
                                 <div>
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Cod Program (ex: CR, INF)</span>
                                     <input type="text" x-model="studyProgramForm.code" required class="w-full px-3 py-2 border rounded text-sm">
@@ -132,15 +156,14 @@
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Durată (Ani)</span>
                                     <input type="number" x-model="studyProgramForm.durationYears" min="1" max="6" required class="w-full px-3 py-2 border rounded text-sm">
                                 </div>
-                                <div class="flex gap-2">
-                                    <button type="submit" class="flex-1 bg-indigo-600 text-white py-2 rounded text-sm font-medium hover:bg-indigo-700" x-text="isEditingStudyProgram ? 'Actualizează' : 'Adaugă Program'"></button>
-                                    <template x-if="isEditingStudyProgram">
-                                        <button type="button" @click="cancelStudyProgramEdit()" class="bg-slate-200 text-slate-700 px-3 py-2 rounded text-sm">Renunță</button>
-                                    </template>
                                 </div>
+<div class="drawer-foot">
+<button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+<button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700" x-text="isEditingStudyProgram ? 'Actualizează' : 'Adaugă Program'"></button>
+</div>
                             </form>
                         </div>
-                        <div class="lg:col-span-2 bg-white rounded-xl border shadow-sm overflow-hidden">
+                        <div class="lg:col-span-3 bg-white rounded-xl border shadow-sm overflow-hidden">
                             <table class="w-full text-left border-collapse">
                                 <thead class="bg-slate-50 border-b text-xs text-slate-500 uppercase">
                                     <tr>
@@ -159,8 +182,8 @@
                                             <td class="p-3" x-text="sp.degreeLevel"></td>
                                             <td class="p-3" x-text="sp.durationYears + ' Ani'"></td>
                                             <td class="p-3 text-right">
-                                                <button @click="editStudyProgram(sp)" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold">
-                                                    <i class="fa-solid fa-pen-to-square mr-1"></i>Editează
+                                                <button type="button" @click="editStudyProgram(sp)" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                                                    <i class="fa-solid fa-pen text-[11px]"></i>Editează
                                                 </button>
                                             </td>
                                         </tr>
@@ -173,10 +196,16 @@
 
                 <!-- DEPARTAMENTE VIEW -->
                 <div x-show="currentTab === 'departments'" x-cloak class="space-y-6">
+                    <div class="flex items-center justify-between gap-3">
+                    <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="departments.length"></span> departamente</p>
+                    <div class="flex gap-2"><button type="button" @click="openDrawer('department')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă departament</button></div>
+                    </div>
+                    
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div class="bg-white p-5 rounded-xl border shadow-sm space-y-4 h-fit">
-                            <h3 class="font-bold text-slate-700 border-b pb-2" x-text="isEditingDepartment ? 'Editare Departament' : 'Adaugă Departament'"></h3>
-                            <form @submit.prevent="submitDepartment" class="space-y-3">
+                        <div x-show="drawer === 'department'" x-cloak data-drawer="department" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="isEditingDepartment ? 'Editare' : 'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="isEditingDepartment ? 'Editare Departament' : 'Adaugă Departament'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="submitDepartment" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
                                 <div>
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Cod Departament</span>
                                     <input type="text" x-model="departmentForm.code" required class="w-full px-3 py-2 border rounded text-sm">
@@ -189,15 +218,14 @@
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Descriere</span>
                                     <textarea x-model="departmentForm.description" class="w-full px-3 py-2 border rounded text-sm"></textarea>
                                 </div>
-                                <div class="flex gap-2">
-                                    <button type="submit" class="flex-1 bg-indigo-600 text-white py-2 rounded text-sm font-medium hover:bg-indigo-700" x-text="isEditingDepartment ? 'Actualizează' : 'Adaugă'"></button>
-                                    <template x-if="isEditingDepartment">
-                                        <button type="button" @click="cancelDepartmentEdit()" class="bg-slate-200 text-slate-700 px-3 py-2 rounded text-sm">Renunță</button>
-                                    </template>
                                 </div>
+<div class="drawer-foot">
+<button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+<button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700" x-text="isEditingDepartment ? 'Actualizează' : 'Adaugă'"></button>
+</div>
                             </form>
                         </div>
-                        <div class="lg:col-span-2 bg-white rounded-xl border shadow-sm overflow-hidden">
+                        <div class="lg:col-span-3 bg-white rounded-xl border shadow-sm overflow-hidden">
                             <table class="w-full text-left border-collapse">
                                 <thead class="bg-slate-50 border-b text-xs text-slate-500 uppercase">
                                     <tr>
@@ -214,8 +242,8 @@
                                             <td class="p-3" x-text="d.name"></td>
                                             <td class="p-3 text-xs text-slate-500" x-text="d.description || '-'"></td>
                                             <td class="p-3 text-right">
-                                                <button @click="editDepartment(d)" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold">
-                                                    <i class="fa-solid fa-pen-to-square mr-1"></i>Editează
+                                                <button type="button" @click="editDepartment(d)" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                                                    <i class="fa-solid fa-pen text-[11px]"></i>Editează
                                                 </button>
                                             </td>
                                         </tr>
@@ -227,79 +255,137 @@
                 </div>
 
                 <!-- PROFESORI VIEW CU TABEL DE EDITARE -->
-                <div x-show="currentTab === 'professors'" x-cloak class="space-y-6">
-                    <div class="bg-white p-5 rounded-xl border shadow-sm space-y-4">
-                        <div class="flex justify-between items-center border-b pb-3">
-                            <h3 class="font-bold text-slate-700 text-lg" x-text="isEditingPerson ? 'Editare Profesor' : 'Adăugare Angajat Nou'"></h3>
-                            <a href="/search.html" class="text-sm text-indigo-600 hover:underline flex items-center">
-                                <i class="fa-solid fa-magnifying-glass mr-1"></i> Căutare Persoană Existentă (Cumul)
-                            </a>
+                <div x-show="currentTab === 'professors'" x-cloak class="space-y-5">
+                    <!-- Bară: căutare, filtru, adăugare -->
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="flex items-center gap-2 bg-white border border-slate-300 rounded-lg px-3 w-80 max-w-full focus-within:ring-2 focus-within:ring-indigo-500">
+                            <i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i>
+                            <input type="search" x-model="personSearch" aria-label="Caută" placeholder="Caută după nume sau email" class="flex-1 min-w-0 py-2.5 text-sm bg-transparent outline-none">
+                        </label>
+                        <select x-model="personDept" aria-label="Departament" class="bg-white border border-slate-300 rounded-lg px-3 py-2.5 text-sm">
+                            <option value="">Toate departamentele</option>
+                            <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' · ' + d.name"></option></template>
+                        </select>
+                        <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="filteredProfessors.length"></span> din <span x-text="professors.length"></span> cadre didactice</p>
+                        <button type="button" @click="openDrawer('person')" class="ml-auto inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă angajat</button>
+                    </div>
+
+                    <!-- Panou lateral: adăugare / editare -->
+                    <div x-show="drawer === 'person'" x-cloak data-drawer="person" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+                        <div class="drawer-head">
+                            <div>
+                                <div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="isEditingPerson ? 'Editare' : 'Adăugare'"></div>
+                                <h3 class="text-lg font-bold text-slate-800 mt-1" x-text="isEditingPerson ? (personForm.lastName + ' ' + personForm.firstName) : 'Angajat nou'"></h3>
+                            </div>
+                            <button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
                         </div>
-                        <form @submit.prevent="submitPersonOrEmployment" class="grid grid-cols-2 gap-4">
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Nume</span>
-                                <input type="text" x-model="personForm.lastName" required class="w-full px-3 py-2 border rounded text-sm">
+                        <form @submit.prevent="submitPersonOrEmployment" class="flex flex-col flex-1">
+                            <div class="drawer-body space-y-6">
+                                <a x-show="!isEditingPerson" href="/search.html" class="flex items-center gap-2 text-sm text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2.5 hover:bg-indigo-100">
+                                    <i class="fa-solid fa-magnifying-glass"></i> Persoana există deja? Caut-o pentru cumul
+                                </a>
+
+                                <section class="space-y-3">
+                                    <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-user text-slate-400"></i>Date personale</h4>
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <div><span class="block text-xs font-semibold text-slate-600 mb-1">Nume</span><input type="text" x-model="personForm.lastName" required class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"></div>
+                                        <div><span class="block text-xs font-semibold text-slate-600 mb-1">Prenume</span><input type="text" x-model="personForm.firstName" required class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"></div>
+                                    </div>
+                                    <div><span class="block text-xs font-semibold text-slate-600 mb-1">Email instituțional</span><input type="email" x-model="personForm.email" placeholder="nume.prenume@utm.md" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"></div>
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <div><span class="block text-xs font-semibold text-slate-600 mb-1">Telefon</span><input type="text" x-model="personForm.phone" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"></div>
+                                        <div><span class="block text-xs font-semibold text-slate-600 mb-1">Grad științific</span><input type="text" x-model="personForm.academicDegree" placeholder="ex. dr., dr. hab." class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"></div>
+                                    </div>
+                                    <div><span class="block text-xs font-semibold text-slate-600 mb-1">Titlu academic</span><input type="text" x-model="personForm.academicTitle" placeholder="ex. Conferențiar universitar" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm"></div>
+                                </section>
+
+                                <section class="space-y-3">
+                                    <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-briefcase text-slate-400"></i>Angajare</h4>
+                                    <div>
+                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Departament</span>
+                                        <select x-model="personForm.departmentId" @change="onPersonDepartmentChange()" required class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white">
+                                            <option value="">-- Selectează departamentul --</option>
+                                            <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' · ' + d.name"></option></template>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Funcție (pentru normă)</span>
+                                        <select x-model="personForm.position" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white">
+                                            <template x-for="p in positionOptions" :key="p"><option :value="p" x-text="p"></option></template>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Tip angajare</span>
+                                        <div class="grid grid-cols-3 border border-slate-300 rounded-lg overflow-hidden" role="group" aria-label="Tip angajare">
+                                            <template x-for="(t, i) in employmentTypes" :key="t.key">
+                                                <button type="button" @click="personForm.employmentType = t.key" :aria-pressed="personForm.employmentType === t.key"
+                                                        :class="personForm.employmentType === t.key ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'"
+                                                        :style="i ? 'border-left:1px solid #cbd5e1' : ''" class="px-2 py-2.5 text-sm font-semibold" x-text="t.label"></button>
+                                            </template>
+                                        </div>
+                                    </div>
+                                    <div class="w-40">
+                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Încărcare (fracție)</span>
+                                        <input type="number" step="0.05" min="0" max="2" x-model="personForm.teachingLoad" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                                    </div>
+                                </section>
                             </div>
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Prenume</span>
-                                <input type="text" x-model="personForm.firstName" required class="w-full px-3 py-2 border rounded text-sm">
-                            </div>
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Email Instituțional</span>
-                                <input type="email" x-model="personForm.email" required class="w-full px-3 py-2 border rounded text-sm">
-                            </div>
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Titlu Academic</span>
-                                <input type="text" x-model="personForm.academicTitle" class="w-full px-3 py-2 border rounded text-sm">
-                            </div>
-                            <div class="col-span-2">
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Departament</span>
-                                <select x-model="personForm.departmentId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                    <option value="">-- Selectează Departament --</option>
-                                    <template x-for="d in departments" :key="d.id">
-                                        <option :value="d.id" x-text="d.name"></option>
-                                    </template>
-                                </select>
-                            </div>
-                            <div class="flex gap-2 col-span-2">
-                                <button type="submit" class="flex-1 bg-indigo-600 text-white py-2 rounded text-sm font-medium hover:bg-indigo-700" x-text="isEditingPerson ? 'Actualizează Profesor' : 'Salvează Angajarea'"></button>
-                                <template x-if="isEditingPerson">
-                                    <button type="button" @click="cancelPersonEdit()" class="bg-slate-200 text-slate-700 px-4 py-2 rounded text-sm">Renunță</button>
-                                </template>
+                            <div class="drawer-foot">
+                                <button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+                                <button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700" x-text="isEditingPerson ? 'Salvează modificările' : 'Adaugă angajatul'"></button>
                             </div>
                         </form>
                     </div>
 
-                    <!-- Tabel Profesori Existenti -->
-                    <div class="bg-white rounded-xl border shadow-sm overflow-hidden">
+                    <!-- Tabel -->
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                         <table class="w-full text-left border-collapse">
-                            <thead class="bg-slate-50 border-b text-xs text-slate-500 uppercase">
+                            <thead class="bg-slate-100 border-b text-xs text-slate-500 uppercase tracking-wide">
                                 <tr>
-                                    <th class="p-3">Nume complet</th>
-                                    <th class="p-3">Email</th>
-                                    <th class="p-3">Titlu</th>
-                                    <th class="p-3">Limbi</th>
-                                    <th class="p-3 text-right">Acțiuni</th>
+                                    <th class="px-5 py-3 font-semibold">Nume</th>
+                                    <th class="px-3 py-3 font-semibold">Funcție</th>
+                                    <th class="px-3 py-3 font-semibold">Angajări</th>
+                                    <th class="px-3 py-3 font-semibold">Limbi</th>
+                                    <th class="px-5 py-3 font-semibold text-right">Acțiuni</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y text-sm">
-                                <template x-for="p in professors" :key="p.id">
-                                    <tr class="hover:bg-slate-50">
-                                        <td class="p-3 font-semibold text-slate-800" x-text="p.fullName"></td>
-                                        <td class="p-3 text-xs text-slate-500" x-text="p.email"></td>
-                                        <td class="p-3" x-text="p.academicTitle || '-'"></td>
-                                        <td class="p-3">
+                            <tbody class="divide-y divide-slate-200 text-sm">
+                                <template x-for="p in filteredProfessors" :key="p.id">
+                                    <tr :class="editingPersonId === p.personId && drawer === 'person' ? 'bg-indigo-50' : 'hover:bg-slate-50'">
+                                        <td class="px-5 py-3">
+                                            <div class="flex items-center gap-3">
+                                                <div class="w-9 h-9 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold flex items-center justify-center shrink-0" x-text="initials(p)" aria-hidden="true"></div>
+                                                <div class="min-w-0">
+                                                    <div class="font-semibold text-slate-900" x-text="p.fullName"></div>
+                                                    <div class="text-xs text-slate-500 truncate" x-text="p.email || 'fără email'"></div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-3 text-slate-700" x-text="p.academicTitle || (activeEmps(p)[0] ? activeEmps(p)[0].position : '–')"></td>
+                                        <td class="px-3 py-3">
+                                            <div class="flex flex-col gap-1.5">
+                                                <template x-for="e in activeEmps(p)" :key="e.departmentId">
+                                                    <div class="flex items-center gap-2">
+                                                        <span class="text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 rounded px-1.5 py-0.5" x-text="e.departmentCode"></span>
+                                                        <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold" :class="empBadge(e.employmentType)" x-text="empLabel(e.employmentType)"></span>
+                                                    </div>
+                                                </template>
+                                                <span x-show="!activeEmps(p).length" class="text-xs text-slate-500">fără angajare activă</span>
+                                            </div>
+                                        </td>
+                                        <td class="px-3 py-3">
                                             <template x-for="l in (p.languages || [])" :key="l">
                                                 <span class="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded mr-1 border" x-text="l"></span>
                                             </template>
                                         </td>
-                                        <td class="p-3 text-right">
-                                            <button @click="editPerson(p)" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold">
-                                                <i class="fa-solid fa-pen-to-square mr-1"></i>Editează
+                                        <td class="px-5 py-3 text-right">
+                                            <button type="button" @click="editPerson(p)" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                                                <i class="fa-solid fa-pen text-[11px]"></i>Editează
                                             </button>
                                         </td>
                                     </tr>
                                 </template>
+                                <tr x-show="!filteredProfessors.length"><td colspan="5" class="px-5 py-10 text-center text-slate-500">Niciun cadru didactic nu corespunde căutării.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -307,10 +393,16 @@
 
                 <!-- DISCIPLINE VIEW CU FORMULAR SPAN-URI & TABEL EDITARE -->
                 <div x-show="currentTab === 'subjects'" x-cloak class="space-y-6">
+                    <div class="flex items-center justify-between gap-3">
+                    <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="subjects.length"></span> discipline</p>
+                    <div class="flex gap-2"><button type="button" @click="openDrawer('subject')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă disciplină</button></div>
+                    </div>
+                    
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div class="bg-white p-5 rounded-xl border shadow-sm space-y-4 h-fit">
-                            <h3 class="font-bold text-slate-700 border-b pb-2" x-text="isEditingSubject ? 'Editare Disciplină' : 'Adăugare Disciplină'"></h3>
-                            <form @submit.prevent="submitSubject" class="space-y-3">
+                        <div x-show="drawer === 'subject'" x-cloak data-drawer="subject" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="isEditingSubject ? 'Editare' : 'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="isEditingSubject ? 'Editare Disciplină' : 'Adăugare Disciplină'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="submitSubject" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
                                 <div>
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Cod Disciplină</span>
                                     <input type="text" x-model="subjectForm.code" required class="w-full px-3 py-2 border rounded text-sm">
@@ -331,15 +423,14 @@
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Descriere</span>
                                     <textarea x-model="subjectForm.description" class="w-full px-3 py-2 border rounded text-sm"></textarea>
                                 </div>
-                                <div class="flex gap-2">
-                                    <button type="submit" class="flex-1 bg-indigo-600 text-white py-2 rounded text-sm font-medium hover:bg-indigo-700" x-text="isEditingSubject ? 'Actualizează' : 'Salvează Disciplina'"></button>
-                                    <template x-if="isEditingSubject">
-                                        <button type="button" @click="cancelSubjectEdit()" class="bg-slate-200 text-slate-700 px-3 py-2 rounded text-sm">Renunță</button>
-                                    </template>
                                 </div>
+<div class="drawer-foot">
+<button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+<button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700" x-text="isEditingSubject ? 'Actualizează' : 'Salvează Disciplina'"></button>
+</div>
                             </form>
                         </div>
-                        <div class="lg:col-span-2 bg-white rounded-xl border shadow-sm overflow-hidden">
+                        <div class="lg:col-span-3 bg-white rounded-xl border shadow-sm overflow-hidden">
                             <table class="w-full text-left border-collapse">
                                 <thead class="bg-slate-50 border-b text-xs text-slate-500 uppercase">
                                     <tr>
@@ -358,8 +449,8 @@
                                             <td class="p-3" x-text="s.credits"></td>
                                             <td class="p-3" x-text="s.totalHours + ' h'"></td>
                                             <td class="p-3 text-right">
-                                                <button @click="editSubject(s)" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold">
-                                                    <i class="fa-solid fa-pen-to-square mr-1"></i>Editează
+                                                <button type="button" @click="editSubject(s)" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                                                    <i class="fa-solid fa-pen text-[11px]"></i>Editează
                                                 </button>
                                             </td>
                                         </tr>
@@ -371,140 +462,238 @@
                 </div>
 
                 <!-- CURRICULUM VIEW CU TAB-URI DE GRUPĂ/AN ȘI ASOCIERE DISCIPLINE -->
-                <div x-show="currentTab === 'curriculum'" x-cloak class="space-y-6">
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <!-- Creare/Editare Versiune Curriculum -->
-                        <div class="bg-white p-5 rounded-xl border shadow-sm space-y-4">
-                            <h3 class="font-bold text-slate-700 border-b pb-2" x-text="isEditingCurriculum ? 'Editare Versiune Curriculum' : 'Adăugare Versiune Curriculum'"></h3>
-                            <form @submit.prevent="submitCurriculum" class="space-y-3">
-                                <div>
-                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Program de Studii</span>
-                                    <select x-model="curriculumForm.studyProgramId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                        <option value="">-- Selectează Programul --</option>
-                                        <template x-for="sp in studyPrograms" :key="sp.id">
-                                            <option :value="sp.id" x-text="sp.name + ' (' + sp.code + ')'"></option>
-                                        </template>
-                                    </select>
-                                </div>
-                                <div>
-                                    <span class="block text-xs font-semibold text-slate-600 mb-1">An Academic / Versiune</span>
-                                    <input type="text" x-model="curriculumForm.version" placeholder="ex: 2026-2027" required class="w-full px-3 py-2 border rounded text-sm">
-                                </div>
-                                <div class="flex gap-2">
-                                    <button type="submit" class="flex-1 bg-indigo-600 text-white py-2 rounded text-sm font-medium hover:bg-indigo-700" x-text="isEditingCurriculum ? 'Actualizează' : 'Salvează Versiunea'"></button>
-                                    <template x-if="isEditingCurriculum">
-                                        <button type="button" @click="cancelCurriculumEdit()" class="bg-slate-200 text-slate-700 px-3 py-2 rounded text-sm">Renunță</button>
+                <div x-show="currentTab === 'curriculum'" x-cloak class="space-y-5">
+                    <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="studyPrograms.length"></span> programe de studii ·
+                        <span class="font-semibold text-slate-700" x-text="curFilterTabs[1].n"></span> cu plan introdus ·
+                        <span class="font-semibold text-slate-700" x-text="curFilterTabs[2].n"></span> de completat</p>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-6 items-start">
+                        <div x-show="drawer === 'curriculum'" x-cloak data-drawer="curriculum" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="isEditingCurriculum ? 'Editare' : 'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="isEditingCurriculum ? 'Editare Versiune Curriculum' : 'Adăugare Versiune Curriculum'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="submitCurriculum" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">Program de Studii</span>
+<select x-model="curriculumForm.studyProgramId" required class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+<option value="">-- Selectează Programul --</option>
+<template x-for="sp in studyPrograms" :key="sp.id">
+<option :value="sp.id" x-text="sp.name + ' (' + sp.code + ')'"></option>
+</template>
+</select>
+</div>
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">An Academic / Versiune</span>
+<input type="text" x-model="curriculumForm.version" placeholder="ex: 2026-2027" required class="w-full px-3 py-2 border rounded-lg text-sm">
+</div>
+</div>
+<div class="drawer-foot">
+<button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+<button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700" x-text="isEditingCurriculum ? 'Actualizează' : 'Salvează Versiunea'"></button>
+</div>
+</form>
+</div>
+                        <div x-show="drawer === 'curriculumSubject'" x-cloak data-drawer="curriculumSubject" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="editingCurriculumSubjectId ? 'Editare' : 'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="editingCurriculumSubjectId ? 'Editează disciplina din plan' : 'Adaugă disciplină în plan'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="submitCurriculumSubject" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">Curriculum</span>
+<select x-model="curriculumSubjectForm.curriculumId" :disabled="!!editingCurriculumSubjectId" required class="w-full px-3 py-2 border rounded-lg text-sm bg-white disabled:bg-slate-100 disabled:text-slate-600">
+<option value="">-- Curriculum --</option>
+<template x-for="c in curriculums" :key="c.id">
+<option :value="c.id" x-text="curriculumLabel(c)"></option>
+</template>
+</select>
+</div>
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">Disciplina</span>
+<select x-model="curriculumSubjectForm.subjectId" required class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+<option value="">-- Disciplină --</option>
+<template x-for="s in subjects" :key="s.id">
+<option :value="s.id" x-text="s.name + ' (' + s.code + ')'"></option>
+</template>
+</select>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">Limba</span>
+<select x-model="curriculumSubjectForm.languageId" required class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+<option value="">Limbă</option>
+<template x-for="l in languages" :key="l.id">
+<option :value="l.id" x-text="l.name"></option>
+</template>
+</select>
+</div>
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">An Studiu</span>
+<input type="number" min="1" x-model="curriculumSubjectForm.yearOfStudy" required class="w-full px-3 py-2 border rounded-lg text-sm">
+</div>
+</div>
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">Semestru</span>
+<input type="number" min="1" max="2" x-model="curriculumSubjectForm.semester" required class="w-full px-3 py-2 border rounded-lg text-sm">
+</div>
+<div class="grid grid-cols-3 gap-3">
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Ore curs</span><input type="number" min="0" x-model="curriculumSubjectForm.lectureHours" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Ore seminar</span><input type="number" min="0" x-model="curriculumSubjectForm.seminarHours" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Ore lab</span><input type="number" min="0" x-model="curriculumSubjectForm.labHours" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+</div>
+</div>
+<div class="drawer-foot">
+<button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+<button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700" x-text="editingCurriculumSubjectId ? 'Salvează modificările' : 'Adaugă în plan'"></button>
+</div>
+</form>
+</div>
+
+                        <!-- Lista programelor -->
+                        <aside class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col lg:sticky lg:top-0" style="max-height: calc(100vh - 9rem)">
+                            <div class="p-4 space-y-3 border-b border-slate-200">
+                                <label class="flex items-center gap-2 border border-slate-300 rounded-lg px-3 focus-within:ring-2 focus-within:ring-indigo-500">
+                                    <i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i>
+                                    <input type="search" x-model="curSearch" aria-label="Caută program" placeholder="Caută program sau cod" class="flex-1 min-w-0 py-2.5 text-sm bg-transparent outline-none">
+                                </label>
+                                <div class="flex gap-1.5" role="group" aria-label="Filtru programe">
+                                    <template x-for="(t, i) in curFilterTabs" :key="t.label">
+                                        <button type="button" @click="curFilter = i" :aria-pressed="curFilter === i"
+                                                :class="curFilter === i ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'"
+                                                class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="t.label + ' · ' + t.n"></button>
                                     </template>
                                 </div>
-                            </form>
-
-                            <!-- Adăugare Disciplină în Curriculum -->
-                            <div class="border-t pt-4 space-y-3">
-                                <h4 class="font-semibold text-sm text-slate-700">Asociere Disciplină în Curriculum</h4>
-                                <form @submit.prevent="submitCurriculumSubject" class="space-y-3">
-                                    <div>
-                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Selectează Curriculum</span>
-                                        <select x-model="curriculumSubjectForm.curriculumId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                            <option value="">-- Curriculum --</option>
-                                            <template x-for="c in curriculums" :key="c.id">
-                                                <option :value="c.id" x-text="'Versiunea ' + c.version"></option>
-                                            </template>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Selectează Disciplina</span>
-                                        <select x-model="curriculumSubjectForm.subjectId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                            <option value="">-- Disciplină --</option>
-                                            <template x-for="s in subjects" :key="s.id">
-                                                <option :value="s.id" x-text="s.name + ' (' + s.code + ')'"></option>
-                                            </template>
-                                        </select>
-                                    </div>
-                                    <div class="grid grid-cols-2 gap-2">
-                                        <div>
-                                            <span class="block text-xs font-semibold text-slate-600 mb-1">Limba</span>
-                                            <select x-model="curriculumSubjectForm.languageId" required class="w-full px-2 py-1.5 border rounded text-sm bg-white">
-                                                <option value="">Limbă</option>
-                                                <template x-for="l in languages" :key="l.id">
-                                                    <option :value="l.id" x-text="l.name"></option>
-                                                </template>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <span class="block text-xs font-semibold text-slate-600 mb-1">An Studiu</span>
-                                            <input type="number" min="1" x-model="curriculumSubjectForm.yearOfStudy" required class="w-full px-2 py-1.5 border rounded text-sm">
-                                        </div>
-                                    </div>
-                                    <div class="grid grid-cols-3 gap-2">
-                                        <input type="number" placeholder="Ore Curs" x-model="curriculumSubjectForm.lectureHours" class="px-2 py-1 border rounded text-xs">
-                                        <input type="number" placeholder="Ore Sem" x-model="curriculumSubjectForm.seminarHours" class="px-2 py-1 border rounded text-xs">
-                                        <input type="number" placeholder="Ore Lab" x-model="curriculumSubjectForm.labHours" class="px-2 py-1 border rounded text-xs">
-                                    </div>
-                                    <button type="submit" class="w-full bg-emerald-600 text-white py-2 rounded text-sm font-medium hover:bg-emerald-700">Adaugă în Curriculum</button>
-                                </form>
                             </div>
-                        </div>
-
-                        <!-- TAB-URI PENTRU FIECARE CURRICULUM (GRUPATE PER GRUPĂ/AN) -->
-                        <div class="lg:col-span-2 bg-white rounded-xl border shadow-sm p-4 space-y-4">
-                            <h3 class="font-bold text-slate-700 border-b pb-2">Planuri de Învățământ per Grupă & An</h3>
-
-                            <!-- Bare de Tab-uri dinamic generate -->
-                            <div class="flex border-b overflow-x-auto space-x-2 pb-1">
-                                <template x-for="tab in curriculumTabs" :key="tab.id">
-                                    <button @click="activeCurriculumTabId = tab.id"
-                                            :class="activeCurriculumTabId === tab.id ? 'border-b-2 border-indigo-600 text-indigo-600 font-bold' : 'text-slate-500 hover:text-slate-800'"
-                                            class="px-4 py-2 text-sm whitespace-nowrap transition-colors">
-                                        <span x-text="tab.title"></span>
+                            <div class="overflow-y-auto divide-y divide-slate-200">
+                                <template x-for="p in curPrograms" :key="p.id">
+                                    <button type="button" @click="selectCurProgram(p.id)" :aria-current="curProgramId === p.id"
+                                            :class="curProgramId === p.id ? 'bg-indigo-50 shadow-[inset_3px_0_0_#4f46e5]' : 'hover:bg-slate-50'"
+                                            class="w-full text-left flex items-center gap-3 px-4 py-3">
+                                        <span class="w-11 h-9 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0" x-text="p.code"></span>
+                                        <span class="flex-1 min-w-0">
+                                            <span class="block text-sm font-semibold text-slate-900 truncate" x-text="p.name"></span>
+                                            <span class="block text-xs text-slate-600" x-text="p.level + ' · ' + p.groups + ' grupe'"></span>
+                                        </span>
+                                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap"
+                                              :class="p.hasPlan ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+                                              x-text="p.hasPlan ? p.n + ' discipline' : 'de completat'"></span>
                                     </button>
                                 </template>
+                                <p x-show="!curPrograms.length" class="p-6 text-sm text-slate-500 text-center">Niciun program nu corespunde căutării.</p>
+                            </div>
+                        </aside>
+
+                        <!-- Planul programului ales -->
+                        <section class="min-w-0 space-y-4" x-show="curSelProgram">
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-start justify-between gap-4">
+                                <div class="min-w-0">
+                                    <h2 class="text-xl font-bold text-slate-900" x-text="curSelProgram ? curSelProgram.name : ''"></h2>
+                                    <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+                                        <span x-text="curSelProgram ? curSelProgram.degreeLevel + ' · ' + curSelProgram.durationYears + ' ani' : ''"></span>
+                                        <span aria-hidden="true">·</span>
+                                        <template x-if="curVersions.length > 1">
+                                            <label class="flex items-center gap-1.5">Versiunea
+                                                <select :value="activeCurriculumTabId" @change="selectCurVersion($event.target.value)" class="border border-slate-300 rounded-lg px-2 py-1 text-sm font-semibold text-slate-900 bg-white">
+                                                    <template x-for="v in curVersions" :key="v.id"><option :value="v.id" :selected="v.id === activeCurriculumTabId" x-text="v.version"></option></template>
+                                                </select>
+                                            </label>
+                                        </template>
+                                        <template x-if="curVersions.length === 1"><span>Versiunea <strong class="text-slate-900" x-text="curVersions[0].version"></strong></span></template>
+                                        <template x-if="curVersions.length === 0"><span>fără versiune de curriculum</span></template>
+                                        <span aria-hidden="true">·</span>
+                                        <span x-text="curGroupsCount + ' grupe'"></span>
+                                        <template x-if="curHasPlan"><span class="contents"><span aria-hidden="true">·</span><span x-text="curSubjects.length + ' discipline · ' + curTotalHours + ' h'"></span></span></template>
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" @click="newCurriculumVersion()" x-show="curVersions.length" class="inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-code-branch text-xs"></i>Versiune nouă</button>
+                                    <button type="button" @click="editCurrentCurriculum()" x-show="curActive" class="inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-pen text-xs"></i>Editează versiunea</button>
+                                    <button type="button" @click="openDrawer('curriculumSubject')" x-show="curActive" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă disciplină</button>
+                                    <button type="button" @click="newCurriculumVersion()" x-show="!curVersions.length" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus"></i>Creează versiunea de curriculum</button>
+                                </div>
                             </div>
 
-                            <!-- Conținutul Tab-ului Selectat -->
-                            <template x-for="tab in curriculumTabs" :key="tab.id">
-                                <div x-show="activeCurriculumTabId === tab.id" class="space-y-3">
-                                    <div class="flex justify-between items-center bg-slate-50 p-3 rounded border">
-                                        <div>
-                                            <span class="font-bold text-slate-800" x-text="tab.studyProgramName"></span>
-                                            <span class="text-xs text-slate-500 block" x-text="'Versiunea Anuală: ' + tab.version"></span>
-                                        </div>
-                                        <button @click="editCurriculum({ id: tab.id, studyProgramId: tab.studyProgramId, version: tab.version, isActive: true })" class="text-indigo-600 text-xs font-semibold">
-                                            <i class="fa-solid fa-pen-to-square mr-1"></i>Editează Curriculum
-                                        </button>
+                            <!-- Planul are discipline: ani și semestre -->
+                            <template x-if="curHasPlan">
+                                <div class="space-y-4">
+                                    <div role="tablist" aria-label="Anul de studiu" class="flex flex-wrap gap-1 border-b border-slate-200">
+                                        <template x-for="y in curYearTabs" :key="y.year">
+                                            <button type="button" role="tab" :aria-selected="curYear === y.year" @click="curYear = y.year"
+                                                    :class="curYear === y.year ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600 hover:text-slate-900'"
+                                                    class="px-4 py-2.5 text-sm font-semibold border-b-[3px] -mb-px whitespace-nowrap">
+                                                <span x-text="'Anul ' + y.year"></span> <span class="font-medium text-xs text-slate-500" x-text="'· ' + y.n"></span>
+                                            </button>
+                                        </template>
                                     </div>
-
-                                    <table class="w-full text-left border-collapse">
-                                        <thead class="bg-slate-50 border-b text-xs text-slate-500 uppercase">
-                                            <tr>
-                                                <th class="p-2.5">An / Sem</th>
-                                                <th class="p-2.5">Disciplină</th>
-                                                <th class="p-2.5">Limbă</th>
-                                                <th class="p-2.5">Curs/Sem/Lab</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody class="divide-y text-xs">
-                                            <template x-for="cs in (tab.subjects || [])" :key="cs.id">
-                                                <tr class="hover:bg-slate-50">
-                                                    <td class="p-2.5 font-semibold" x-text="'An ' + cs.yearOfStudy + ' / Sem ' + cs.semester"></td>
-                                                    <td class="p-2.5" x-text="cs.subjectName || 'Disciplină'"></td>
-                                                    <td class="p-2.5" x-text="cs.languageCode || 'RO'"></td>
-                                                    <td class="p-2.5 font-mono" x-text="cs.lectureHours + 'h / ' + cs.seminarHours + 'h / ' + cs.labHours + 'h'"></td>
-                                                </tr>
-                                            </template>
-                                        </tbody>
-                                    </table>
+                                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                                        <template x-for="sem in curSemesters" :key="sem.no">
+                                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                                                <div class="px-4 py-3.5 flex items-center justify-between border-b border-slate-200">
+                                                    <h3 class="text-[15px] font-bold text-slate-900" x-text="'Semestrul ' + sem.no"></h3>
+                                                    <span class="text-xs text-slate-600"><span x-text="sem.rows.length"></span> discipline · <strong class="text-slate-900" x-text="sem.total + ' h'"></strong></span>
+                                                </div>
+                                                <div class="grid grid-cols-[minmax(0,1fr)_34px_34px_34px_44px_76px] gap-x-1 items-center px-4 py-2 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                                                    <span>Disciplina</span><span class="text-right" title="Ore curs">C</span><span class="text-right" title="Ore seminar">S</span><span class="text-right" title="Ore laborator">L</span><span class="text-right">Total</span><span></span>
+                                                </div>
+                                                <template x-for="r in sem.rows" :key="r.id">
+                                                    <div class="grid grid-cols-[minmax(0,1fr)_34px_34px_34px_44px_76px] gap-x-1 items-center px-4 py-1.5 border-t border-slate-100 text-[13px]">
+                                                        <span class="leading-snug">
+                                                            <span x-text="r.subjectName"></span>
+                                                            <span x-show="r.total === 0" class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">fără ore</span>
+                                                            <span x-show="r.languageCode && r.languageCode !== 'RO'" class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold" x-text="r.languageCode"></span>
+                                                        </span>
+                                                        <span class="text-right text-slate-700" x-text="r.lectureHours"></span>
+                                                        <span class="text-right text-slate-700" x-text="r.seminarHours"></span>
+                                                        <span class="text-right text-slate-700" x-text="r.labHours"></span>
+                                                        <strong class="text-right" :class="r.total === 0 ? 'text-amber-700' : ''" x-text="r.total"></strong>
+                                                        <span class="flex justify-end gap-1">
+                                                            <button type="button" @click="editCurriculumSubject(r)" :aria-label="'Editează ' + r.subjectName" class="w-8 h-8 rounded-lg border border-slate-300 text-slate-700 hover:bg-indigo-50 hover:border-indigo-300 flex items-center justify-center"><i class="fa-solid fa-pen text-[11px]"></i></button>
+                                                            <button type="button" @click="removeCurriculumSubject(r)" :aria-label="'Elimină ' + r.subjectName" class="w-8 h-8 rounded-lg border border-slate-300 text-slate-700 hover:bg-red-50 hover:border-red-300 hover:text-red-700 flex items-center justify-center"><i class="fa-solid fa-trash text-[11px]"></i></button>
+                                                        </span>
+                                                    </div>
+                                                </template>
+                                                <p x-show="!sem.rows.length" class="px-4 py-8 text-center text-sm text-slate-500">Nicio disciplină în acest semestru.</p>
+                                            </div>
+                                        </template>
+                                    </div>
                                 </div>
                             </template>
-                        </div>
+
+                            <!-- Versiune fără discipline -->
+                            <div x-show="curActive && !curHasPlan" class="bg-white rounded-xl border border-slate-200 shadow-sm p-10 flex flex-col items-center text-center gap-4">
+                                <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center text-xl"><i class="fa-solid fa-file-circle-plus"></i></div>
+                                <h3 class="text-lg font-bold text-slate-900">Planul acestui program nu a fost completat</h3>
+                                <p class="text-sm text-slate-600 max-w-md leading-relaxed">Pornește de la planul unui program asemănător și ajustează-l, sau adaugă disciplinele pe rând.</p>
+                                <div class="flex flex-wrap items-center justify-center gap-2" x-show="curCopySources.length">
+                                    <select x-model="copySourceId" aria-label="Copiază din" class="border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white max-w-xs">
+                                        <option value="">Copiază din…</option>
+                                        <template x-for="c in curCopySources" :key="c.id"><option :value="c.id" x-text="c.label"></option></template>
+                                    </select>
+                                    <button type="button" @click="copyCurriculumPlanFromSource()" :disabled="!copySourceId" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed">Copiază planul</button>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-center gap-2">
+                                    <button type="button" @click="openDrawer('curriculumSubject')" class="inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă disciplină</button>
+                                    <button type="button" @click="currentTab = 'import'" class="inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-file-import"></i>Importă din Excel</button>
+                                </div>
+                            </div>
+
+                            <!-- Program fără nicio versiune -->
+                            <div x-show="!curVersions.length" class="bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center text-sm text-slate-600">
+                                Acest program nu are încă nicio versiune de curriculum. Creeaz-o ca să poți adăuga discipline.
+                            </div>
+                        </section>
                     </div>
                 </div>
 
                 <!-- GRUPE VIEW CU TABEL DE EDITARE -->
                 <div x-show="currentTab === 'groups'" x-cloak class="space-y-6">
+                    <div class="flex items-center justify-between gap-3">
+                    <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="groups.length"></span> grupe</p>
+                    <div class="flex gap-2"><button type="button" @click="openDrawer('group')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă grupă</button></div>
+                    </div>
+                    
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div class="bg-white p-6 rounded-xl border shadow-sm space-y-4 h-fit">
-                            <h3 class="font-bold text-slate-700 text-lg border-b pb-2" x-text="isEditingGroup ? 'Editare Grupă' : 'Creare Grupă Nouă'"></h3>
-                            <form @submit.prevent="submitGroup" class="space-y-4">
+                        <div x-show="drawer === 'group'" x-cloak data-drawer="group" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="isEditingGroup ? 'Editare' : 'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="isEditingGroup ? 'Editare Grupă' : 'Creare Grupă Nouă'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="submitGroup" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
                                 <div>
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Cod / Nume Grupă</span>
                                     <input type="text" x-model="groupForm.code" required class="w-full px-3 py-2 border rounded text-sm">
@@ -546,16 +735,15 @@
                                         <input type="number" x-model.number="groupForm.studentCount" min="1" required class="w-full px-3 py-2 border rounded text-sm">
                                     </div>
                                 </div>
-                                <div class="flex gap-2">
-                                    <button type="submit" class="flex-1 bg-indigo-600 text-white py-2 rounded text-sm font-medium hover:bg-indigo-700" x-text="isEditingGroup ? 'Actualizează' : 'Adaugă Grupa'"></button>
-                                    <template x-if="isEditingGroup">
-                                        <button type="button" @click="cancelGroupEdit()" class="bg-slate-200 text-slate-700 px-3 py-2 rounded text-sm">Renunță</button>
-                                    </template>
                                 </div>
+<div class="drawer-foot">
+<button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+<button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700" x-text="isEditingGroup ? 'Actualizează' : 'Adaugă Grupa'"></button>
+</div>
                             </form>
                         </div>
 
-                        <div class="lg:col-span-2 bg-white rounded-xl border shadow-sm overflow-hidden">
+                        <div class="lg:col-span-3 bg-white rounded-xl border shadow-sm overflow-hidden">
                             <table class="w-full text-left border-collapse">
                                 <thead class="bg-slate-50 border-b text-xs text-slate-500 uppercase">
                                     <tr>
@@ -576,8 +764,8 @@
                                                 <span class="px-2 py-0.5 text-xs rounded-full bg-slate-100 font-medium" x-text="(g.subgroups || []).length + ' Subgrupe'"></span>
                                             </td>
                                             <td class="p-3 text-right">
-                                                <button @click="editGroup(g)" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold">
-                                                    <i class="fa-solid fa-pen-to-square mr-1"></i>Editează
+                                                <button type="button" @click="editGroup(g)" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                                                    <i class="fa-solid fa-pen text-[11px]"></i>Editează
                                                 </button>
                                             </td>
                                         </tr>
@@ -589,102 +777,259 @@
                 </div>
 
                 <!-- ASSIGNMENTS VIEW -->
-                <div x-show="currentTab === 'assignments'" x-cloak class="space-y-6">
-                    <div class="bg-white p-6 rounded-xl border shadow-sm max-w-xl mx-auto space-y-4">
-                        <h3 class="font-bold text-slate-700 text-lg border-b pb-2">Repartizare Sarcină Didactică</h3>
-                        <form @submit.prevent="submitAssignment" @input.debounce.400ms="runAssignCheck()" @change="runAssignCheck()" class="space-y-3">
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Profesor</span>
-                                <select x-model="assignmentForm.professorProfileId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                    <option value="">-- Selectează Profesor --</option>
-                                    <template x-for="p in professors" :key="p.id">
-                                        <option :value="p.id" x-text="p.fullName"></option>
-                                    </template>
-                                </select>
+                <div x-show="currentTab === 'assignments'" x-cloak class="space-y-5">
+                    <!-- Bara de sus: mod de lucru, an, semestru -->
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex bg-white border border-slate-300 rounded-full p-1" role="group" aria-label="Cum repartizezi">
+                            <button type="button" @click="asgSetMode('groups')" :aria-pressed="asg.mode === 'groups'"
+                                    :class="asg.mode === 'groups' ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'"
+                                    class="px-4 py-2 rounded-full text-sm font-semibold"><i class="fa-solid fa-users-rectangle mr-2"></i>Pe grupe</button>
+                            <button type="button" @click="asgSetMode('profs')" :aria-pressed="asg.mode === 'profs'"
+                                    :class="asg.mode === 'profs' ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'"
+                                    class="px-4 py-2 rounded-full text-sm font-semibold"><i class="fa-solid fa-chalkboard-user mr-2"></i>Pe profesori</button>
+                        </div>
+                        <p class="text-sm text-slate-500 flex-1 min-w-[240px]" x-text="asg.mode === 'groups' ? 'Alegi grupa, vezi ce din plan nu are încă profesor și atribui direct din tabel.' : 'Alegi profesorul, vezi norma lui și adaugi ore fără să părăsești fișa.'"></p>
+                        <div class="flex items-center gap-3">
+                            <label class="flex items-center gap-2 text-sm text-slate-600">An universitar
+                                <input type="text" x-model.lazy="asg.year" @change="asgReload()" placeholder="2026-2027" class="w-28 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"></label>
+                            <div class="flex bg-white border border-slate-300 rounded-full p-1" role="group" aria-label="Semestru">
+                                <button type="button" @click="asg.semester = 1; asgRebuild(); asgEnsureSelection()" :aria-pressed="asg.semester === 1" :class="asg.semester === 1 ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'" class="px-4 py-1.5 rounded-full text-sm font-semibold">Semestrul 1</button>
+                                <button type="button" @click="asg.semester = 2; asgRebuild(); asgEnsureSelection()" :aria-pressed="asg.semester === 2" :class="asg.semester === 2 ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'" class="px-4 py-1.5 rounded-full text-sm font-semibold">Semestrul 2</button>
                             </div>
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Disciplină</span>
-                                <select x-model="assignmentForm.subjectId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                    <option value="">-- Selectează Disciplina --</option>
-                                    <template x-for="s in subjects" :key="s.id">
-                                        <option :value="s.id" x-text="s.name"></option>
-                                    </template>
-                                </select>
+                        </div>
+                    </div>
+                    <div x-show="asg.error" role="alert" class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm"><i class="fa-solid fa-circle-xmark mr-2"></i><span x-text="asg.error"></span></div>
+
+                    <!-- ============ PE GRUPE ============ -->
+                    <div x-show="asg.mode === 'groups'" class="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-6 items-start">
+                        <aside class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col lg:sticky lg:top-0" style="max-height: calc(100vh - 11rem)">
+                            <div class="p-4 border-b border-slate-200">
+                                <label class="flex items-center gap-2 border border-slate-300 rounded-lg px-3 focus-within:ring-2 focus-within:ring-indigo-500">
+                                    <i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i>
+                                    <input type="search" x-model="asg.groupSearch" aria-label="Caută grupă" placeholder="Caută grupă" class="flex-1 min-w-0 py-2.5 text-sm bg-transparent outline-none"></label>
                             </div>
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Grupă</span>
-                                <select x-model="assignmentForm.groupId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                    <option value="">-- Selectează Grupa --</option>
-                                    <template x-for="g in groups" :key="g.id">
-                                        <option :value="g.id" x-text="g.code"></option>
-                                    </template>
-                                </select>
-                            </div>
-                            <div>
-                                <span class="block text-xs font-semibold text-slate-600 mb-1">Limbă</span>
-                                <select x-model="assignmentForm.languageId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                    <option value="">-- Selectează Limba --</option>
-                                    <template x-for="l in languages" :key="l.id">
-                                        <option :value="l.id" x-text="l.name"></option>
-                                    </template>
-                                </select>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <span class="block text-xs font-semibold text-slate-600 mb-1">An universitar</span>
-                                    <input type="text" x-model="assignmentForm.academicYear" placeholder="2026-2027" required class="w-full px-3 py-2 border rounded text-sm">
-                                </div>
-                                <div>
-                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Semestru</span>
-                                    <select x-model="assignmentForm.semester" class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                        <option value="1">Semestrul 1</option>
-                                        <option value="2">Semestrul 2</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Tip Activitate</span>
-                                    <select x-model="assignmentForm.activityType" class="w-full px-3 py-2 border rounded text-sm bg-white">
-                                        <option value="Lecture">Curs</option>
-                                        <option value="Seminar">Seminar</option>
-                                        <option value="Laboratory">Laborator</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Ore</span>
-                                    <input type="number" x-model="assignmentForm.hours" min="1" required class="w-full px-3 py-2 border rounded text-sm">
-                                </div>
-                            </div>
-                            <!-- Verificare în timp real: reguli, normă anuală, disponibilitate -->
-                            <div x-show="assignCheck" class="space-y-2 text-sm">
-                                <template x-for="e in (assignCheck ? assignCheck.errors : [])" :key="e">
-                                    <div class="bg-red-50 border border-red-200 text-red-700 rounded px-3 py-2"><i class="fa-solid fa-circle-xmark mr-1"></i><span x-text="e"></span></div>
+                            <div class="overflow-y-auto divide-y divide-slate-100">
+                                <template x-for="g in asgGroupList" :key="g.id">
+                                    <button type="button" @click="asg.groupId = g.id; asg.pickKey = ''" :aria-current="asg.groupId === g.id"
+                                            :class="asg.groupId === g.id ? 'bg-indigo-50 shadow-[inset_3px_0_0_#4f46e5]' : 'hover:bg-slate-50'"
+                                            class="w-full text-left px-4 py-3 space-y-1.5">
+                                        <span class="flex justify-between items-baseline gap-2">
+                                            <span class="text-sm font-bold text-slate-900" x-text="g.code"></span>
+                                            <span class="text-xs text-slate-600" x-text="g.noPlan ? 'fără plan în sem. ' + asg.semester : g.ass + ' / ' + g.req + ' h'"></span>
+                                        </span>
+                                        <span class="block text-xs text-slate-600" x-text="g.meta"></span>
+                                        <span class="block h-1.5 rounded bg-slate-200 overflow-hidden"><span class="block h-1.5 rounded" :class="g.pct >= 100 ? 'bg-emerald-500' : 'bg-indigo-600'" :style="'width:' + g.pct + '%'"></span></span>
+                                    </button>
                                 </template>
-                                <div x-show="assignCheck && assignCheck.ok" class="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded px-3 py-2"><i class="fa-solid fa-circle-check mr-1"></i>Repartizarea respectă regulile.</div>
-                                <div x-show="assignCheck && assignCheck.workload && assignCheck.workload.maxHours != null" class="bg-slate-50 border rounded px-3 py-2 space-y-1">
-                                    <div class="flex justify-between text-xs text-slate-600">
-                                        <span>Ore conv. pe an după repartizare</span>
-                                        <b x-text="assignCheck && assignCheck.workload ? assignCheck.workload.conventionalHoursYear + ' / max ' + assignCheck.workload.maxHours : ''"></b>
-                                    </div>
-                                    <div class="h-2 bg-slate-200 rounded overflow-hidden">
-                                        <div class="h-2" :class="assignCheck && assignCheck.workload && assignCheck.workload.status === 'Exceeded' ? 'bg-red-500' : (assignCheck && assignCheck.workload && assignCheck.workload.status === 'Deficit' ? 'bg-amber-500' : 'bg-emerald-500')"
-                                             :style="'width:' + (assignCheck && assignCheck.workload && assignCheck.workload.maxHours ? Math.min(100, assignCheck.workload.conventionalHoursYear / assignCheck.workload.maxHours * 100) : 0) + '%'"></div>
-                                    </div>
-                                    <div class="text-xs text-slate-500" x-text="assignCheck && assignCheck.workload ? 'Stare: ' + ({Ok:'în normă', Deficit:'sub minim', Exceeded:'peste maxim', NotConfigured:'normă neconfigurată'}[assignCheck.workload.status] || '') + ' (minim ' + assignCheck.workload.minHours + ')' : ''"></div>
-                                </div>
-                                <template x-for="w in (assignCheck ? assignCheck.warnings : [])" :key="w">
-                                    <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded px-3 py-2 text-xs"><i class="fa-solid fa-triangle-exclamation mr-1"></i><span x-text="w"></span></div>
-                                </template>
+                                <p x-show="!asgGroupList.length" class="p-6 text-sm text-slate-500 text-center">Nicio grupă nu corespunde căutării.</p>
                             </div>
-                            <button type="submit" :disabled="assignCheck && !assignCheck.ok" :class="assignCheck && !assignCheck.ok ? 'bg-slate-300 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'" class="w-full text-white py-2 rounded text-sm font-medium transition">
-                                Validează și Salvează Sarcina
-                            </button>
-                        </form>
+                        </aside>
+
+                        <section class="min-w-0 space-y-4" x-show="asgGroup">
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <h2 class="text-xl font-bold text-slate-900"><span x-text="asgGroup ? asgGroup.code : ''"></span> <span class="text-sm font-medium text-slate-600" x-text="asgGroupProgram ? '· ' + asgGroupProgram : ''"></span></h2>
+                                    <p class="text-sm text-slate-600 mt-1" x-text="asgGroup ? 'Anul ' + asgGroup.yearOfStudy + ' · ' + asgGroup.studentCount + ' studenți' + (asgGroup.language ? ' · limba ' + asgGroup.language.name.toLowerCase() : '') : ''"></p>
+                                </div>
+                                <div class="min-w-[220px]">
+                                    <div class="flex justify-between text-xs text-slate-600 mb-1.5"><span>Ore repartizate din plan</span><strong class="text-slate-900" x-text="asgGroupStat.ass + ' / ' + asgGroupStat.req + ' h'"></strong></div>
+                                    <div class="h-2 rounded bg-slate-200 overflow-hidden"><div class="h-2 bg-indigo-600" :style="'width:' + asgGroupStat.pct + '%'"></div></div>
+                                </div>
+                            </div>
+
+                            <div x-show="!asgGroupRows.length" class="bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center text-sm text-slate-600 space-y-3">
+                                <p>Curriculumul grupei nu are discipline în anul <span x-text="asgGroup ? asgGroup.yearOfStudy : ''"></span>, semestrul <span x-text="asg.semester"></span>.</p>
+                                <button type="button" @click="currentTab = 'curriculum'" class="text-indigo-700 font-semibold underline">Deschide planurile de învățământ</button>
+                            </div>
+
+                            <div x-show="asgGroupRows.length" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                                <div class="min-w-[680px]">
+                                    <div class="grid grid-cols-[minmax(150px,1.5fr)_repeat(3,minmax(0,1fr))] gap-2 px-5 py-2.5 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                                        <span>Disciplina</span><span>Curs</span><span>Seminar</span><span>Laborator</span>
+                                    </div>
+                                    <template x-for="r in asgGroupRows" :key="r.key">
+                                        <div class="grid grid-cols-[minmax(150px,1.5fr)_repeat(3,minmax(0,1fr))] gap-2 px-5 py-3 border-b border-slate-100 items-start">
+                                            <span class="text-sm font-semibold text-slate-900 leading-snug pt-2">
+                                                <span x-text="r.name"></span>
+                                                <span x-show="r.lang && r.lang !== 'RO'" class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold" x-text="r.lang"></span>
+                                            </span>
+                                            <template x-for="(c, t) in r.cells" :key="t">
+                                                <div class="space-y-1.5">
+                                                    <span x-show="!c" class="block pt-2 text-slate-400">—</span>
+                                                    <template x-for="it in (c ? c.items : [])" :key="it.id">
+                                                        <span class="flex items-center justify-between gap-1 rounded-lg border pl-2.5 pr-1 py-1 text-xs font-semibold"
+                                                              :class="c.remaining > 0 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'">
+                                                            <span x-text="asgShortName(it.professorProfileId) + ' · ' + it.hours + ' h'"></span>
+                                                            <button type="button" @click="asgRemove(it)" :aria-label="'Elimină repartizarea ' + asgShortName(it.professorProfileId)" class="w-7 h-7 rounded hover:bg-white/70 flex items-center justify-center"><i class="fa-solid fa-xmark text-[11px]"></i></button>
+                                                        </span>
+                                                    </template>
+                                                    <button type="button" x-show="c && c.remaining > 0" @click="asgPickCell(c)"
+                                                            :class="asg.pickKey === (c && c.key) ? 'border-solid border-indigo-600 bg-indigo-50 text-indigo-800' : 'border-dashed border-indigo-400 bg-white text-indigo-800 hover:bg-indigo-50'"
+                                                            class="w-full border-2 rounded-lg px-2 py-2 text-xs font-bold min-h-[40px]"
+                                                            x-text="c ? (c.assigned > 0 ? '+ completează · ' + c.remaining + ' h' : '+ Atribuie · ' + c.required + ' h') : ''"></button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Cine poate preda celula aleasă -->
+                            <div x-show="asgPick" class="bg-white rounded-xl border-2 border-indigo-600 shadow-sm p-5 space-y-3">
+                                <div class="flex flex-wrap items-end justify-between gap-3">
+                                    <div>
+                                        <h3 class="text-base font-extrabold text-slate-900">Cine predă <span x-text="asgPick ? asgPick.subjectName : ''"></span> · <span x-text="asgPick ? asgTypeLabel(asgPick.type) : ''"></span> · <span x-text="asgPick ? asgPick.groupCode : ''"></span>?</h3>
+                                        <p class="text-xs text-slate-600 mt-1">Doar profesorii calificați pentru disciplină și limbă, cei cu sarcina cea mai mică primii. <span x-text="asgCandidates.length"></span> din <span x-text="professors.length"></span>.</p>
+                                    </div>
+                                    <label class="flex items-center gap-2 text-sm text-slate-700">Ore
+                                        <input type="number" min="1" x-model.number="asg.pickHours" class="w-20 px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
+                                </div>
+                                <template x-for="p in asgCandidates" :key="p.id">
+                                    <div class="flex flex-wrap items-center gap-4 px-3 py-2.5 border border-slate-200 rounded-xl">
+                                        <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-800 font-extrabold text-xs flex items-center justify-center" x-text="p.initials"></div>
+                                        <div class="flex-1 min-w-[180px]"><button type="button" @click="asgOpenProf(p.id)" class="text-sm font-bold text-slate-900 hover:underline text-left" x-text="p.name"></button><div class="text-xs text-slate-600" x-text="p.role"></div></div>
+                                        <div class="flex-1 min-w-[170px]">
+                                            <div class="text-xs text-slate-700 mb-1"><span x-text="p.now"></span> → <strong x-text="p.after"></strong><span x-text="p.max != null ? ' / ' + p.max + ' h conv.' : ' h conv. (normă neconfigurată)'"></span></div>
+                                            <div class="h-2 rounded bg-slate-200 overflow-hidden"><div class="h-2" :class="p.over ? 'bg-red-500' : 'bg-indigo-600'" :style="'width:' + p.pct + '%'"></div></div>
+                                        </div>
+                                        <span x-show="p.over" class="px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[11px] font-bold">depășește maximul</span>
+                                        <button type="button" @click="asgAssign(p.id)" :disabled="asg.busy || p.over" class="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg px-4 py-2.5 text-sm font-semibold">Atribuie</button>
+                                    </div>
+                                </template>
+                                <p x-show="asgPick && asgMissingLang > 0" class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"><span x-text="asgMissingLang"></span> profesori sunt calificați pentru disciplină, dar nu au limba grupei (<span x-text="asgPick ? asgPick.languageCode : ''"></span>) în calificări. <button type="button" @click="currentTab = 'qualifications'" class="font-semibold underline">Deschide Calificări</button></p>
+                                <div x-show="asgPick && !asgCandidates.length" class="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-600 text-center space-y-2">
+                                    <p>Niciun profesor nu este calificat pentru această disciplină în limba grupei.</p>
+                                    <button type="button" @click="currentTab = 'qualifications'" class="text-indigo-700 font-semibold underline">Deschide Calificări</button>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+
+                    <!-- ============ PE PROFESORI ============ -->
+                    <div x-show="asg.mode === 'profs'" class="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-6 items-start">
+                        <aside class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col lg:sticky lg:top-0" style="max-height: calc(100vh - 11rem)">
+                            <div class="p-4 space-y-3 border-b border-slate-200">
+                                <label class="flex items-center gap-2 border border-slate-300 rounded-lg px-3 focus-within:ring-2 focus-within:ring-indigo-500">
+                                    <i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i>
+                                    <input type="search" x-model="asg.profSearch" aria-label="Caută profesor" placeholder="Caută profesor" class="flex-1 min-w-0 py-2.5 text-sm bg-transparent outline-none"></label>
+                                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtru profesori">
+                                    <button type="button" @click="asg.profFilter = 'all'" :aria-pressed="asg.profFilter === 'all'" :class="asg.profFilter === 'all' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Toți · ' + asgProfCounts.all"></button>
+                                    <button type="button" @click="asg.profFilter = 'with'" :aria-pressed="asg.profFilter === 'with'" :class="asg.profFilter === 'with' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Cu sarcină · ' + asgProfCounts.with"></button>
+                                    <button type="button" @click="asg.profFilter = 'without'" :aria-pressed="asg.profFilter === 'without'" :class="asg.profFilter === 'without' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Fără sarcină · ' + asgProfCounts.without"></button>
+                                </div>
+                            </div>
+                            <div class="overflow-y-auto divide-y divide-slate-100">
+                                <template x-for="p in asgProfList" :key="p.id">
+                                    <button type="button" @click="asg.profId = p.id; asg.check = null; asg.error = ''; asg.form = { subjectId: '', groupId: '', type: 0, hours: '' }" :aria-current="asg.profId === p.id"
+                                            :class="asg.profId === p.id ? 'bg-indigo-50 shadow-[inset_3px_0_0_#4f46e5]' : 'hover:bg-slate-50'"
+                                            class="w-full text-left flex items-center gap-3 px-4 py-3">
+                                        <span class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-800 font-extrabold text-xs flex items-center justify-center shrink-0" x-text="p.initials"></span>
+                                        <span class="flex-1 min-w-0">
+                                            <span class="block text-sm font-bold text-slate-900 truncate" x-text="p.name"></span>
+                                            <span class="block text-xs text-slate-600 truncate" x-text="p.role"></span>
+                                            <span class="block h-1.5 rounded bg-slate-200 mt-1.5 overflow-hidden"><span class="block h-1.5 bg-indigo-600" :style="'width:' + p.pct + '%'"></span></span>
+                                        </span>
+                                        <span class="text-xs font-bold text-slate-700 whitespace-nowrap" x-text="p.year + (p.max ? ' / ' + p.max : '') + ' h'"></span>
+                                    </button>
+                                </template>
+                                <p x-show="!asgProfList.length" class="p-6 text-sm text-slate-500 text-center">Niciun profesor nu corespunde.</p>
+                            </div>
+                        </aside>
+
+                        <section class="min-w-0 space-y-4" x-show="asgProfInfo">
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-5">
+                                <div class="flex flex-wrap items-center justify-between gap-4">
+                                    <div class="flex items-center gap-4">
+                                        <div class="w-14 h-14 rounded-full bg-indigo-100 text-indigo-800 font-extrabold text-lg flex items-center justify-center" x-text="asgProfInfo ? asgProfInfo.initials : ''"></div>
+                                        <div>
+                                            <h2 class="text-xl font-bold text-slate-900" x-text="asgProfInfo ? asgProfInfo.name : ''"></h2>
+                                            <p class="text-sm text-slate-600 mt-0.5" x-text="asgProfInfo ? asgProfInfo.role + ' · calificat pentru ' + asgProfInfo.subjects + ' discipline' : ''"></p>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-3xl font-extrabold text-slate-900 leading-none"><span x-text="asgGauge.year"></span><span class="text-sm font-semibold text-slate-600" x-text="asgGauge.configured ? ' / ' + asgGauge.base + ' h conv.' : ' h conv.'"></span></div>
+                                        <span x-show="asgGauge.configured" class="inline-block mt-2 px-3 py-0.5 rounded-full text-xs font-bold" :class="asgGauge.statusClass" x-text="asgGauge.statusText"></span>
+                                        <span x-show="!asgGauge.configured" class="inline-block mt-2 px-3 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">normă neconfigurată</span>
+                                    </div>
+                                </div>
+                                <div x-show="asgGauge.configured">
+                                    <div class="relative h-4 rounded-lg overflow-hidden flex">
+                                        <div class="bg-amber-200" :style="'width:' + asgGauge.low + '%'"></div><div class="bg-emerald-300" :style="'width:' + asgGauge.ok + '%'"></div><div class="bg-red-300" :style="'width:' + asgGauge.high + '%'"></div>
+                                    </div>
+                                    <div class="relative h-9">
+                                        <div class="absolute -top-5 w-[3px] h-6 bg-slate-900 rounded" :style="'left:' + asgGauge.markPct + '%'"></div>
+                                        <div class="absolute top-2 text-xs font-bold text-slate-900 -translate-x-1" :style="'left:' + Math.min(asgGauge.markPct, 92) + '%'" x-text="'acum ' + asgGauge.year"></div>
+                                        <div class="absolute top-2 text-xs text-slate-600 -translate-x-1/2" :style="'left:' + asgGauge.minPct + '%'" x-show="Math.abs(asgGauge.minPct - asgGauge.markPct) > 12" x-text="'min ' + asgGauge.min"></div>
+                                        <div class="absolute top-2 text-xs text-slate-600 -translate-x-1/2" :style="'left:' + asgGauge.maxPct + '%'" x-text="'max ' + asgGauge.max"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                                <div class="px-5 py-3.5 border-b border-slate-200 text-[15px] font-bold text-slate-900">Repartizările lui · <span x-text="asg.year"></span></div>
+                                <div class="min-w-[640px]">
+                                    <div class="grid grid-cols-[minmax(140px,2fr)_1fr_1fr_70px_70px_44px] gap-2 px-5 py-2 bg-slate-50 text-[11px] font-bold uppercase tracking-wide text-slate-600"><span>Disciplina</span><span>Grupa</span><span>Tip · sem.</span><span>Ore</span><span>Conv.</span><span></span></div>
+                                    <template x-for="it in asgProfItems" :key="it.id">
+                                        <div class="grid grid-cols-[minmax(140px,2fr)_1fr_1fr_70px_70px_44px] gap-2 px-5 py-2.5 border-t border-slate-100 items-center text-sm">
+                                            <span class="font-semibold" x-text="it.subjectName"></span>
+                                            <span><button type="button" @click="asgOpenGroup(it.groupId)" class="hover:underline" x-text="it.groupCode"></button></span>
+                                            <span x-text="it.typeLabel + ' · sem. ' + it.semester"></span>
+                                            <span x-text="it.hours + ' h'"></span>
+                                            <strong x-text="it.conv"></strong>
+                                            <button type="button" @click="asgRemove(it)" aria-label="Elimină repartizarea" class="w-9 h-9 rounded-lg border border-slate-300 text-slate-700 hover:bg-red-50 hover:border-red-300 hover:text-red-700 flex items-center justify-center"><i class="fa-solid fa-trash text-xs"></i></button>
+                                        </div>
+                                    </template>
+                                    <p x-show="!asgProfItems.length" class="px-5 py-8 text-center text-sm text-slate-500">Nicio repartizare în acest an universitar.</p>
+                                </div>
+                            </div>
+
+                            <form @submit.prevent="asgAddForProf()" class="bg-white rounded-xl border-2 border-indigo-600 shadow-sm p-5 space-y-4">
+                                <h3 class="text-base font-extrabold text-slate-900">Adaugă o repartizare <span class="text-sm font-medium text-slate-600">· semestrul <span x-text="asg.semester"></span></span></h3>
+                                <p x-show="asgProfInfo && !asgFormSubjects.length" class="text-sm text-slate-600">Profesorul nu are încă nicio disciplină calificată. <button type="button" @click="currentTab = 'qualifications'" class="text-indigo-700 font-semibold underline">Deschide Calificări</button></p>
+                                <div x-show="asgFormSubjects.length" class="flex flex-wrap gap-3 items-end">
+                                    <label class="flex-[2_1_220px]"><span class="block text-xs font-semibold text-slate-600 mb-1">Disciplina (doar cele calificate)</span>
+                                        <select x-model="asg.form.subjectId" @change="asgFormPick('subject')" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white disabled:bg-slate-100">
+                                            <option value="">— alege disciplina —</option>
+                                            <template x-for="s in asgFormSubjects" :key="s.id"><option :value="s.id" x-text="s.name"></option></template>
+                                        </select></label>
+                                    <label class="flex-[1_1_130px]"><span class="block text-xs font-semibold text-slate-600 mb-1">Grupa</span>
+                                        <select x-model="asg.form.groupId" @change="asgFormPick('group')" :disabled="!asg.form.subjectId" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white disabled:bg-slate-100">
+                                            <option value="">— grupa —</option>
+                                            <template x-for="g in asgFormGroups" :key="g.id"><option :value="g.id" x-text="g.code"></option></template>
+                                        </select></label>
+                                    <label class="flex-[1_1_130px]"><span class="block text-xs font-semibold text-slate-600 mb-1">Tip</span>
+                                        <select x-model.number="asg.form.type" @change="asgFormPick('type')" :disabled="!asg.form.groupId" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white disabled:bg-slate-100">
+                                            <option :value="0" :disabled="!asgFormTypeOk(0)">Curs</option>
+                                            <option :value="1" :disabled="!asgFormTypeOk(1)">Seminar</option>
+                                            <option :value="2" :disabled="!asgFormTypeOk(2)">Laborator</option>
+                                        </select></label>
+                                    <label class="flex-[0_1_90px]"><span class="block text-xs font-semibold text-slate-600 mb-1">Ore</span>
+                                        <input type="number" min="1" x-model="asg.form.hours" @input.debounce.400ms="asgRunCheck()" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white disabled:bg-slate-100"></label>
+                                    <button type="submit" :disabled="asg.busy || !asgFormNeed || (asg.check && !asg.check.ok)" class="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg px-4 py-2.5 text-sm font-semibold min-h-[44px]">Adaugă</button>
+                                </div>
+                                <div x-show="asgFormNeed" class="text-xs text-slate-600" x-text="asgFormNeed ? 'În plan: ' + asgFormNeed.required + ' h · deja repartizate: ' + asgFormNeed.assigned + ' h · rămase: ' + asgFormNeed.remaining + ' h' : ''"></div>
+                                <!-- Verificare în timp real -->
+                                <div x-show="asg.check" class="space-y-2 text-sm">
+                                    <template x-for="e in (asg.check ? asg.check.errors : [])" :key="e"><div class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2"><i class="fa-solid fa-circle-xmark mr-1"></i><span x-text="e"></span></div></template>
+                                    <div x-show="asg.check && asg.check.ok" class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-3 py-2"><i class="fa-solid fa-circle-check mr-1"></i>Repartizarea respectă regulile<span x-show="asg.check && asg.check.workload && asg.check.workload.maxHours != null" x-text="asg.check && asg.check.workload ? ' · după adăugare: ' + asgR1(asg.check.workload.conventionalHoursYear) + ' / ' + asg.check.workload.maxHours + ' h conv.' : ''"></span>.</div>
+                                    <template x-for="w in (asg.check ? asg.check.warnings : [])" :key="w"><div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2 text-xs"><i class="fa-solid fa-triangle-exclamation mr-1"></i><span x-text="w"></span></div></template>
+                                </div>
+                            </form>
+
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3" x-show="asgSuggestionTotal">
+                                <div class="text-[15px] font-bold text-slate-900">Sugestii din planul grupelor <span class="text-sm font-medium text-slate-600">· fără profesor, potrivite pentru el/ea (<span x-text="asgSuggestionTotal"></span>)</span></div>
+                                <div class="flex flex-wrap gap-2">
+                                    <template x-for="n in asgSuggestions" :key="n.key">
+                                        <button type="button" @click="asgFill(n)" class="border-2 border-dashed border-indigo-400 bg-white text-indigo-800 hover:bg-indigo-50 rounded-full px-3.5 py-2 text-xs font-semibold min-h-[40px]" x-text="'+ ' + n.subjectName + ' · ' + n.groupCode + ' · ' + asgTypeLabel(n.type) + ' · ' + n.remaining + ' h'"></button>
+                                    </template>
+                                </div>
+                            </div>
+                        </section>
                     </div>
                 </div>
 
-                <!-- IMPORT DIN EXCEL -->
+
+<!-- IMPORT DIN EXCEL -->
                 <div x-show="currentTab === 'import'" x-cloak class="space-y-6 max-w-4xl">
                     <div class="bg-white p-6 rounded-xl border shadow-sm space-y-4">
                         <h3 class="font-bold text-slate-700 text-lg border-b pb-2">Importă date din Excel</h3>
@@ -758,55 +1103,191 @@
                 </div>
 
                 <!-- CALIFICĂRI -->
-                <div x-show="currentTab === 'qualifications'" x-cloak class="space-y-6 max-w-4xl">
-                    <div class="bg-white p-6 rounded-xl border shadow-sm space-y-4">
-                        <h3 class="font-bold text-slate-700 text-lg border-b pb-2">Calificările profesorului</h3>
-                        <p class="text-sm text-slate-500">Disciplinele și limbile pe care le poate preda. Fără calificare, o repartizare este refuzată.</p>
-                        <div>
-                            <label class="block text-xs text-slate-500 mb-1">Profesor</label>
-                            <select x-model="qual.professorId" @change="loadQualifications()" class="border rounded px-3 py-2 text-sm min-w-[280px]">
-                                <option value="">Alege profesorul...</option>
-                                <template x-for="p in professors" :key="p.id"><option :value="p.id" x-text="p.fullName"></option></template>
-                            </select>
+                <div x-show="currentTab === 'qualifications'" x-cloak class="space-y-5">
+                    <!-- Bara de sus: mod de lucru + stare salvare -->
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex bg-white border border-slate-300 rounded-full p-1" role="group" aria-label="Cum setezi calificările">
+                            <button type="button" @click="qualSetMode('profs')" :aria-pressed="qual.mode === 'profs'"
+                                    :class="qual.mode === 'profs' ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'"
+                                    class="px-4 py-2 rounded-full text-sm font-semibold"><i class="fa-solid fa-chalkboard-user mr-2"></i>Pe profesor</button>
+                            <button type="button" @click="qualSetMode('subjects')" :aria-pressed="qual.mode === 'subjects'"
+                                    :class="qual.mode === 'subjects' ? 'bg-indigo-600 text-white' : 'text-slate-700 hover:bg-slate-100'"
+                                    class="px-4 py-2 rounded-full text-sm font-semibold"><i class="fa-solid fa-book-open mr-2"></i>Pe disciplină</button>
                         </div>
-                        <div x-show="qual.error" class="bg-red-50 border border-red-200 text-red-700 text-sm rounded p-3" x-text="qual.error"></div>
+                        <p class="text-sm text-slate-500 flex-1 min-w-[240px]" x-text="qual.mode === 'profs' ? 'Alegi profesorul și bifezi limbile și disciplinele lui. Fără calificare, o repartizare este refuzată.' : 'Alegi disciplina și vezi cine o poate preda. Adaugi sau scoți profesori direct din listă.'"></p>
+                        <template x-if="qual.state"><span class="text-sm font-semibold" :class="qual.state === 'saving' ? 'text-slate-500' : 'text-emerald-700'" x-text="qual.state === 'saving' ? 'Se salvează…' : '✓ Salvat automat'"></span></template>
+                    </div>
+                    <div x-show="qual.error" role="alert" class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm"><i class="fa-solid fa-circle-xmark mr-2"></i><span x-text="qual.error"></span></div>
 
-                        <div x-show="qual.loaded" class="space-y-4">
-                            <div>
-                                <div class="text-sm font-semibold text-slate-700 mb-1">Limbi de predare</div>
-                                <div class="flex flex-wrap gap-4">
-                                    <template x-for="l in languages" :key="l.id">
-                                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" :value="l.id" x-model="qual.languageIds" @change="qual.dirty = true; qual.saved = false"> <span x-text="l.name + ' (' + l.code + ')'"></span></label>
+                    <!-- ============ PE PROFESOR ============ -->
+                    <div x-show="qual.mode === 'profs'" class="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-6 items-start">
+                        <aside class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col lg:sticky lg:top-0" style="max-height: calc(100vh - 11rem)">
+                            <div class="p-4 space-y-3 border-b border-slate-200">
+                                <label class="flex items-center gap-2 border border-slate-300 rounded-lg px-3 focus-within:ring-2 focus-within:ring-indigo-500">
+                                    <i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i>
+                                    <input type="search" x-model="qual.profSearch" aria-label="Caută profesor" placeholder="Caută profesor" class="flex-1 min-w-0 py-2.5 text-sm bg-transparent outline-none"></label>
+                                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtru profesori">
+                                    <button type="button" @click="qual.profFilter = 'all'" :aria-pressed="qual.profFilter === 'all'" :class="qual.profFilter === 'all' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Toți · ' + qualProfCounts.all"></button>
+                                    <button type="button" @click="qual.profFilter = 'incomplete'" :aria-pressed="qual.profFilter === 'incomplete'" :class="qual.profFilter === 'incomplete' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Incompleți · ' + qualProfCounts.incomplete"></button>
+                                    <button type="button" @click="qual.profFilter = 'none'" :aria-pressed="qual.profFilter === 'none'" :class="qual.profFilter === 'none' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Necalificați · ' + qualProfCounts.none"></button>
+                                </div>
+                            </div>
+                            <div class="overflow-y-auto divide-y divide-slate-100">
+                                <template x-for="p in qualProfList" :key="p.id">
+                                    <button type="button" @click="qual.profId = p.id; qual.addSearch = ''" :aria-current="qual.profId === p.id"
+                                            :class="qual.profId === p.id ? 'bg-indigo-50 shadow-[inset_3px_0_0_#4f46e5]' : 'hover:bg-slate-50'"
+                                            class="w-full text-left flex items-center gap-3 px-4 py-3">
+                                        <span class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-800 font-extrabold text-xs flex items-center justify-center shrink-0" x-text="p.initials"></span>
+                                        <span class="flex-1 min-w-0">
+                                            <span class="block text-sm font-bold text-slate-900 truncate" x-text="p.name"></span>
+                                            <span class="block text-xs text-slate-600 truncate" x-text="p.sub"></span>
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap" :class="p.status.cls" x-text="p.status.label"></span>
+                                    </button>
+                                </template>
+                                <p x-show="!qualProfList.length" class="p-6 text-sm text-slate-500 text-center">Niciun profesor nu corespunde.</p>
+                            </div>
+                        </aside>
+
+                        <template x-if="qualProfInfo"><section class="min-w-0 space-y-4">
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+                                <div class="flex items-center gap-4">
+                                    <div class="w-14 h-14 rounded-full bg-indigo-100 text-indigo-800 font-extrabold text-lg flex items-center justify-center" x-text="qualProfInfo ? qualProfInfo.initials : ''"></div>
+                                    <div>
+                                        <h2 class="text-xl font-bold text-slate-900" x-text="qualProfInfo ? qualProfInfo.name : ''"></h2>
+                                        <p class="text-sm text-slate-600 mt-0.5" x-text="qualProfInfo ? qualProfInfo.role : ''"></p>
+                                    </div>
+                                </div>
+                                <span class="px-3 py-1 rounded-full text-xs font-bold" :class="qualProfInfo ? qualProfInfo.status.cls : ''" x-text="qualProfInfo ? qualProfInfo.status.label : ''"></span>
+                            </div>
+
+                            <template x-if="qualProfInfo && qualProfInfo.status.key === 'nolang'"><div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900"><strong>Nu poate primi repartizări încă.</strong> Are discipline, dar nicio limbă de predare. Bifează cel puțin una mai jos.</div></template>
+                            <template x-if="qualProfInfo && qualProfInfo.status.key === 'nosub'"><div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900"><strong>Nu poate primi repartizări încă.</strong> Are limbi, dar nicio disciplină. Adaugă disciplinele pe care le predă.</div></template>
+                            <template x-if="qualProfInfo && qualProfInfo.status.key === 'ok'"><div class="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-sm text-emerald-900"><strong>Gata de repartizare.</strong> Poate fi propus pentru <span x-text="qualProfInfo ? qualProfInfo.nSubjects : 0"></span> discipline.</div></template>
+
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
+                                <div class="text-[15px] font-bold text-slate-900">În ce limbi predă</div>
+                                <div class="flex flex-wrap gap-2.5">
+                                    <template x-for="l in qualProfLangs" :key="l.id">
+                                        <button type="button" @click="qualToggleLang(l.id)" :aria-pressed="l.on"
+                                                :class="l.on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'"
+                                                class="inline-flex items-center gap-2 border-2 rounded-full px-5 py-2.5 text-sm font-bold min-h-[44px]">
+                                            <span x-text="l.on ? '✓' : '+'"></span><span x-text="l.name"></span><span class="font-semibold opacity-80" x-text="l.code"></span>
+                                        </button>
                                     </template>
                                 </div>
                             </div>
-                            <div>
-                                <div class="flex flex-wrap items-center gap-3 mb-2">
-                                    <div class="text-sm font-semibold text-slate-700">Discipline <span class="font-normal text-slate-500" x-text="'(' + qual.subjectIds.length + ' selectate)'"></span></div>
-                                    <input type="text" x-model="qual.filter" placeholder="Caută după nume sau cod..." class="border rounded px-3 py-1.5 text-sm flex-1 min-w-[200px]">
-                                    <button type="button" @click="qualSelectShown(true)" class="text-xs border border-indigo-600 text-indigo-700 px-2 py-1 rounded">Bifează cele afișate</button>
-                                    <button type="button" @click="qualSelectShown(false)" class="text-xs border px-2 py-1 rounded">Debifează cele afișate</button>
-                                </div>
-                                <div class="border rounded max-h-[380px] overflow-y-auto divide-y">
-                                    <template x-for="s in qualSubjects()" :key="s.id">
-                                        <label class="flex items-center gap-3 px-3 py-1.5 text-sm hover:bg-slate-50 cursor-pointer">
-                                            <input type="checkbox" :value="s.id" x-model="qual.subjectIds" @change="qual.dirty = true; qual.saved = false">
-                                            <span class="font-mono text-xs text-slate-500 w-20" x-text="s.code"></span><span x-text="s.name"></span>
-                                        </label>
+
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+                                <div class="text-[15px] font-bold text-slate-900">Ce discipline poate preda <span class="font-semibold text-slate-600" x-text="'· ' + qualProfSubjects.length"></span></div>
+                                <div class="flex flex-wrap gap-2">
+                                    <template x-for="s in qualProfSubjects" :key="s.id">
+                                        <span class="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-full pl-3.5 pr-1 py-1 text-sm font-semibold">
+                                            <button type="button" @click="qualOpenSubject(s.id)" class="hover:underline" x-text="s.name" title="Vezi cine mai poate preda această disciplină"></button>
+                                            <button type="button" @click="qualRemoveSubject(s.id)" :aria-label="'Scoate ' + s.name" class="w-8 h-8 rounded-full hover:bg-indigo-100 flex items-center justify-center"><i class="fa-solid fa-xmark text-xs"></i></button>
+                                        </span>
                                     </template>
-                                    <div x-show="qualSubjects().length === 0" class="px-3 py-4 text-sm text-slate-500">Nicio disciplină găsită.</div>
+                                    <p x-show="!qualProfSubjects.length" class="text-sm text-slate-500">Nicio disciplină încă.</p>
+                                </div>
+                                <div class="relative">
+                                    <label class="flex items-center gap-2 border-2 border-indigo-500 rounded-xl px-3.5 bg-white">
+                                        <span class="text-indigo-700 font-extrabold text-lg">+</span>
+                                        <input type="search" x-model="qual.addSearch" aria-label="Adaugă disciplină" :placeholder="'Adaugă o disciplină — scrie primele litere din cele ' + subjects.length" class="flex-1 min-w-0 py-3 text-sm bg-transparent outline-none">
+                                    </label>
+                                    <div x-show="qualAddMatches.length" class="mt-2 border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden bg-white shadow-sm">
+                                        <template x-for="s in qualAddMatches" :key="s.id">
+                                            <button type="button" @click="qualAddSubject(s.id)" class="w-full text-left flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-indigo-50">
+                                                <span class="font-semibold" x-text="s.name"></span><span class="text-xs text-slate-500 font-mono" x-text="s.code"></span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                    <p x-show="qual.addSearch.trim() && !qualAddMatches.length" class="mt-2 text-sm text-slate-500">Nicio disciplină nu corespunde (sau sunt deja adăugate).</p>
+                                </div>
+                                <div x-show="qualSuggestions.length">
+                                    <div class="text-xs font-bold text-slate-600 mb-2">Sugestii: colegii din același departament predau</div>
+                                    <div class="flex flex-wrap gap-2">
+                                        <template x-for="s in qualSuggestions" :key="s.id">
+                                            <button type="button" @click="qualAddSubject(s.id)" class="border-2 border-dashed border-indigo-400 bg-white text-indigo-800 hover:bg-indigo-50 rounded-full px-3.5 py-2 text-xs font-semibold min-h-[40px]" x-text="'+ ' + s.name"></button>
+                                        </template>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-3">
-                                <button type="button" @click="saveQualifications()" :disabled="qual.busy" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded text-sm font-medium">Salvează calificările</button>
-                                <span x-show="qual.dirty" class="text-xs text-amber-600">Modificări nesalvate</span>
-                                <span x-show="qual.saved && !qual.dirty" class="text-xs text-emerald-600">Salvat</span>
+                        </section></template>
+                    </div>
+
+                    <!-- ============ PE DISCIPLINĂ ============ -->
+                    <div x-show="qual.mode === 'subjects'" class="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] gap-6 items-start">
+                        <aside class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col lg:sticky lg:top-0" style="max-height: calc(100vh - 11rem)">
+                            <div class="p-4 space-y-3 border-b border-slate-200">
+                                <label class="flex items-center gap-2 border border-slate-300 rounded-lg px-3 focus-within:ring-2 focus-within:ring-indigo-500">
+                                    <i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i>
+                                    <input type="search" x-model="qual.subjSearch" aria-label="Caută disciplină" :placeholder="'Caută disciplină (' + subjects.length + ')'" class="flex-1 min-w-0 py-2.5 text-sm bg-transparent outline-none"></label>
+                                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtru discipline">
+                                    <button type="button" @click="qual.subjFilter = 'all'" :aria-pressed="qual.subjFilter === 'all'" :class="qual.subjFilter === 'all' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Toate · ' + qualSubjectFilterCounts.all"></button>
+                                    <button type="button" @click="qual.subjFilter = 'none'" :aria-pressed="qual.subjFilter === 'none'" :class="qual.subjFilter === 'none' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Fără profesor · ' + qualSubjectFilterCounts.none"></button>
+                                    <button type="button" @click="qual.subjFilter = 'covered'" :aria-pressed="qual.subjFilter === 'covered'" :class="qual.subjFilter === 'covered' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Acoperite · ' + qualSubjectFilterCounts.covered"></button>
+                                </div>
                             </div>
-                        </div>
+                            <div class="overflow-y-auto divide-y divide-slate-100">
+                                <template x-for="s in qualSubjectList" :key="s.id">
+                                    <button type="button" @click="qual.subjectId = s.id; qual.profAddSearch = ''" :aria-current="qual.subjectId === s.id"
+                                            :class="qual.subjectId === s.id ? 'bg-indigo-50 shadow-[inset_3px_0_0_#4f46e5]' : 'hover:bg-slate-50'"
+                                            class="w-full text-left flex items-center gap-3 px-4 py-3">
+                                        <span class="flex-1 min-w-0 text-sm font-semibold text-slate-900 leading-snug" x-text="s.name"></span>
+                                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap" :class="s.count ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'" x-text="s.count + ' prof.'"></span>
+                                    </button>
+                                </template>
+                                <p x-show="!qualSubjectList.length" class="p-6 text-sm text-slate-500 text-center">Nicio disciplină nu corespunde.</p>
+                            </div>
+                        </aside>
+
+                        <template x-if="qualSubject"><section class="min-w-0 space-y-4">
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 class="text-xl font-bold text-slate-900" x-text="qualSubject ? qualSubject.name : ''"></h2>
+                                    <p class="text-sm text-slate-600 mt-1 font-mono" x-text="qualSubject ? qualSubject.code : ''"></p>
+                                </div>
+                                <span class="px-3 py-1 rounded-full text-xs font-bold" :class="qualIn.length ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'" x-text="qualIn.length ? qualIn.length + ' profesori calificați' : 'niciun profesor'"></span>
+                            </div>
+
+                            <div x-show="!qualIn.length" class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900"><strong>Nimeni nu poate preda această disciplină.</strong> Orice repartizare va fi refuzată. Adaugă un profesor din lista de mai jos.</div>
+
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" x-show="qualIn.length">
+                                <div class="px-5 py-3.5 border-b border-slate-200 text-[15px] font-bold text-slate-900">Pot preda <span class="font-semibold text-slate-600" x-text="'· ' + qualIn.length"></span></div>
+                                <template x-for="p in qualIn" :key="p.id">
+                                    <div class="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-slate-100">
+                                        <span class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-800 font-extrabold text-xs flex items-center justify-center" x-text="p.initials"></span>
+                                        <span class="flex-1 min-w-[180px]"><button type="button" @click="qualOpenProf(p.id)" class="block text-sm font-bold text-slate-900 hover:underline text-left" x-text="p.name" title="Setează limbile și celelalte discipline"></button><span class="block text-xs text-slate-600" x-text="p.role"></span></span>
+                                        <button type="button" @click="qualOpenProf(p.id)" class="px-2.5 py-0.5 rounded-full text-xs font-bold" :class="p.noLang ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'" x-text="p.noLang ? 'fără limbă — setează' : p.langs"></button>
+                                        <button type="button" @click="qualToggleProfForSubject(p.id, false)" class="border border-slate-300 bg-white text-slate-700 hover:bg-red-50 hover:border-red-300 hover:text-red-700 rounded-lg px-3.5 py-2 text-sm font-bold min-h-[40px]">Scoate</button>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                                <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                                    <div class="text-[15px] font-bold text-slate-900">Adaugă un profesor <span class="font-semibold text-slate-600" x-text="'· ' + qualOut.length"></span></div>
+                                    <label class="block"><input type="search" x-model="qual.profAddSearch" aria-label="Caută profesor" :placeholder="'Caută profesor (' + professors.length + ')'" class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-56"></label>
+                                </div>
+                                <div class="max-h-[420px] overflow-y-auto">
+                                    <template x-for="p in qualOut.slice(0, 40)" :key="p.id">
+                                        <div class="flex flex-wrap items-center gap-3 px-5 py-2.5 border-b border-slate-100">
+                                            <span class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-extrabold text-xs flex items-center justify-center" x-text="p.initials"></span>
+                                            <span class="flex-1 min-w-[180px]"><span class="block text-sm font-semibold text-slate-900" x-text="p.name"></span><span class="block text-xs text-slate-600" x-text="p.role"></span></span>
+                                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold" :class="p.noLang ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'" x-text="p.noLang ? 'fără limbă' : p.langs"></span>
+                                            <button type="button" @click="qualToggleProfForSubject(p.id, true)" class="border-2 border-dashed border-indigo-400 bg-white text-indigo-800 hover:bg-indigo-50 rounded-lg px-3.5 py-2 text-sm font-bold min-h-[40px]">+ Adaugă</button>
+                                        </div>
+                                    </template>
+                                    <p x-show="qualOut.length > 40" class="px-5 py-3 text-xs text-slate-500" x-text="'Se afișează primii 40 din ' + qualOut.length + '. Folosește căutarea pentru a restrânge.'"></p>
+                                    <p x-show="!qualOut.length" class="px-5 py-6 text-sm text-slate-500 text-center">Niciun profesor disponibil.</p>
+                                </div>
+                            </div>
+                        </section></template>
                     </div>
                 </div>
 
-                <!-- MODEL DE CALCUL -->
+
+<!-- MODEL DE CALCUL -->
                 <div x-show="currentTab === 'workload'" x-cloak class="space-y-6 max-w-5xl">
                     <div class="bg-white p-6 rounded-xl border shadow-sm space-y-4">
                         <h3 class="font-bold text-slate-700 text-lg border-b pb-2">Modelul de calcul al normei, pe an universitar</h3>
@@ -840,15 +1321,26 @@
                                     </template>
                                 </tbody>
                             </table>
-                            <div x-show="wlIsDraft()" class="flex flex-wrap items-end gap-2 pt-2 border-t">
-                                <input type="text" list="wl-positions" x-model="wl.norm.position" placeholder="Funcție" class="border rounded px-2 py-1.5 text-sm w-48">
-                                <datalist id="wl-positions"><template x-for="p in wlPositions()" :key="p"><option :value="p"></option></template></datalist>
-                                <input type="number" x-model.number="wl.norm.min" placeholder="Minim" class="border rounded px-2 py-1.5 text-sm w-24">
-                                <input type="number" x-model.number="wl.norm.base" placeholder="Normă" class="border rounded px-2 py-1.5 text-sm w-24">
-                                <input type="number" x-model.number="wl.norm.max" placeholder="Maxim" class="border rounded px-2 py-1.5 text-sm w-24">
-                                <button type="button" @click="addWorkloadNorm()" class="border border-indigo-600 text-indigo-700 px-3 py-1.5 rounded text-sm">Adaugă</button>
-                            </div>
-                        </div>
+                            <div x-show="wlIsDraft()" class="pt-2 border-t"><button type="button" @click="openDrawer('norm')" class="inline-flex items-center gap-2 border border-indigo-600 text-indigo-700 px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-indigo-50"><i class="fa-solid fa-plus"></i>Adaugă normă</button></div>
+<div x-show="drawer === 'norm'" x-cloak data-drawer="norm" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="'Normă pe funcție'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="addWorkloadNorm" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
+<div x-show="wl.error" class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3" x-text="wl.error"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Funcție</span>
+<input type="text" list="wl-positions" x-model="wl.norm.position" required class="w-full px-3 py-2 border rounded-lg text-sm">
+<datalist id="wl-positions"><template x-for="p in wlPositions()" :key="p"><option :value="p"></option></template></datalist></div>
+<div class="grid grid-cols-3 gap-3">
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Minim</span><input type="number" x-model.number="wl.norm.min" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Normă</span><input type="number" x-model.number="wl.norm.base" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Maxim</span><input type="number" x-model.number="wl.norm.max" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+</div>
+<p class="text-xs text-slate-500">Ore convenționale pe an.</p>
+</div>
+<div class="drawer-foot"><button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button><button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700">Adaugă norma</button></div>
+</form>
+</div>
+</div>
                         <div class="bg-white p-6 rounded-xl border shadow-sm space-y-3">
                             <h4 class="font-semibold text-slate-700">Coeficienți de conversie</h4>
                             <table class="w-full text-sm">
@@ -859,12 +1351,20 @@
                                     </template>
                                 </tbody>
                             </table>
-                            <div x-show="wlIsDraft()" class="flex flex-wrap items-end gap-2 pt-2 border-t">
-                                <select x-model.number="wl.coef.type" class="border rounded px-2 py-1.5 text-sm"><option value="0">Curs</option><option value="1">Seminar</option><option value="2">Laborator</option></select>
-                                <input type="number" step="0.1" x-model.number="wl.coef.value" placeholder="Coeficient" class="border rounded px-2 py-1.5 text-sm w-28">
-                                <button type="button" @click="addWorkloadCoefficient()" class="border border-indigo-600 text-indigo-700 px-3 py-1.5 rounded text-sm">Adaugă</button>
-                            </div>
-                        </div>
+                            <div x-show="wlIsDraft()" class="pt-2 border-t"><button type="button" @click="openDrawer('coef')" class="inline-flex items-center gap-2 border border-indigo-600 text-indigo-700 px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-indigo-50"><i class="fa-solid fa-plus"></i>Adaugă coeficient</button></div>
+<div x-show="drawer === 'coef'" x-cloak data-drawer="coef" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="'Coeficient de conversie'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="addWorkloadCoefficient" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
+<div x-show="wl.error" class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3" x-text="wl.error"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Tip activitate</span>
+<select x-model.number="wl.coef.type" class="w-full px-3 py-2 border rounded-lg text-sm bg-white"><option value="0">Curs</option><option value="1">Seminar</option><option value="2">Laborator</option></select></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Coeficient</span><input type="number" step="0.1" x-model.number="wl.coef.value" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+</div>
+<div class="drawer-foot"><button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button><button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700">Salvează coeficientul</button></div>
+</form>
+</div>
+</div>
                         <div class="lg:col-span-2 bg-white p-4 rounded-xl border shadow-sm flex flex-wrap items-center gap-3">
                             <span class="text-sm text-slate-600">Stare: <b x-text="wl.detail ? ({0:'ciornă',1:'activ',2:'arhivat',Draft:'ciornă',Active:'activ',Archived:'arhivat'})[wl.detail.status] : ''"></b></span>
                             <button x-show="wlIsDraft()" type="button" @click="activateWorkloadModel()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded text-sm font-medium">Activează modelul</button>
@@ -969,27 +1469,42 @@
                 <!-- SĂLI -->
                 <div x-show="currentTab === 'rooms'" x-cloak class="space-y-6 max-w-6xl">
                     <div class="bg-white p-6 rounded-xl border shadow-sm space-y-3">
-                        <h3 class="font-bold text-slate-700 text-lg border-b pb-2">Săli</h3>
-                        <div class="flex flex-wrap items-end gap-2">
-                            <input type="text" x-model="tt.newRoom.code" placeholder="Cod (ex. 201)" class="border rounded px-2 py-1.5 text-sm w-28">
-                            <input type="text" x-model="tt.newRoom.building" placeholder="Corp (ex. Corp 3)" class="border rounded px-2 py-1.5 text-sm w-36">
-                            <input type="number" min="1" x-model.number="tt.newRoom.capacity" placeholder="Capacitate" class="border rounded px-2 py-1.5 text-sm w-28">
-                            <select x-model="tt.newRoom.type" class="border rounded px-2 py-1.5 text-sm">
-                                <option value="Lecture">Curs</option><option value="Seminar">Seminar</option><option value="Laboratory">Laborator</option></select>
-                            <label class="text-sm inline-flex items-center gap-1"><input type="checkbox" x-model="tt.newRoom.hasComputers"> calculatoare</label>
-                            <button type="button" @click="addRoom()" class="border border-indigo-600 text-indigo-700 px-3 py-1.5 rounded text-sm">Adaugă sala</button>
-                        </div>
-                        <div x-show="tt.roomError" class="text-sm text-red-600" x-text="tt.roomError"></div>
-                        <table class="w-full text-sm">
-                            <thead class="text-left text-slate-500 border-b"><tr><th class="py-1">Corp</th><th>Cod</th><th>Tip</th><th>Capacitate</th><th>Stare</th><th></th></tr></thead>
+                        <div class="flex items-center justify-between border-b pb-2">
+<h3 class="font-bold text-slate-700 text-lg">Săli</h3>
+<button type="button" @click="openDrawer('room')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă sală</button>
+</div>
+<div x-show="drawer === 'room'" x-cloak data-drawer="room" role="dialog" aria-modal="true" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="drawer-panel">
+<div class="drawer-head"><div><div class="text-xs font-semibold uppercase tracking-wide text-indigo-600" x-text="'Adăugare'"></div><h3 class="text-lg font-bold text-slate-800 mt-1" x-text="'Sală nouă'"></h3></div><button type="button" @click="closeDrawer()" aria-label="Închide" class="shrink-0 w-9 h-9 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button></div>
+<form @submit.prevent="addRoom" class="flex flex-col flex-1">
+<div class="drawer-body space-y-4">
+<div x-show="tt.roomError" class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3" x-text="tt.roomError"></div>
+<div class="grid grid-cols-2 gap-3">
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Cod (ex. 201)</span><input type="text" x-model="tt.newRoom.code" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Corp (ex. Corp 3)</span><input type="text" x-model="tt.newRoom.building" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Capacitate</span><input type="number" min="1" x-model.number="tt.newRoom.capacity" required class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Tip</span>
+<select x-model="tt.newRoom.type" class="w-full px-3 py-2 border rounded-lg text-sm bg-white"><option value="Lecture">Curs</option><option value="Seminar">Seminar</option><option value="Laboratory">Laborator</option></select></div>
+</div>
+<label class="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" x-model="tt.newRoom.hasComputers" class="w-4 h-4"> Sala are calculatoare</label>
+</div>
+<div class="drawer-foot">
+<button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
+<button type="submit" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700">Adaugă sala</button>
+</div>
+</form>
+</div>
+<table class="w-full text-sm">
+                            <thead class="text-left text-xs text-slate-500 uppercase tracking-wide border-b bg-slate-50"><tr><th class="px-3 py-2.5 font-semibold">Corp</th><th class="px-3 font-semibold">Cod</th><th class="px-3 font-semibold">Tip</th><th class="px-3 font-semibold">Capacitate</th><th class="px-3 font-semibold">Stare</th><th></th></tr></thead>
                             <tbody>
                                 <template x-for="r in tt.rooms" :key="r.id">
-                                    <tr class="border-b">
-                                        <td class="py-1" x-text="r.building"></td><td x-text="r.code"></td>
+                                    <tr class="border-b hover:bg-slate-50 [&>td]:px-3 [&>td]:py-2.5">
+                                        <td x-text="r.building"></td><td class="font-semibold" x-text="r.code"></td>
                                         <td x-text="({Lecture:'Curs', Seminar:'Seminar', Laboratory:'Laborator'})[r.type] + (r.hasComputers ? ' (calculatoare)' : '')"></td>
                                         <td x-text="r.capacity"></td>
-                                        <td><button type="button" @click="toggleRoom(r)" :class="r.active ? 'text-emerald-700' : 'text-red-600'" class="underline text-xs" x-text="r.active ? 'Activă' : 'Indisponibilă'"></button></td>
-                                        <td><button type="button" @click="deleteRoom(r)" class="text-xs text-slate-500 underline">Șterge</button></td>
+                                        <td><button type="button" @click="toggleRoom(r)" :class="r.active ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'bg-red-50 text-red-700 hover:bg-red-100'" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold" :title="r.active ? 'Click pentru a marca indisponibilă' : 'Click pentru a marca activă'" x-text="r.active ? 'Activă' : 'Indisponibilă'"></button></td>
+                                        <td><button type="button" @click="deleteRoom(r)" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-red-50 hover:border-red-300 hover:text-red-700 text-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold"><i class="fa-solid fa-trash text-[11px]"></i>Șterge</button></td>
                                     </tr>
                                 </template>
                             </tbody>

@@ -100,6 +100,24 @@ const ApiService = {
         if (!res.ok) throw new Error(await res.text());
         return await res.json();
     },
+    async updateCurriculumSubject(curriculumId, entryId, data) {
+        const res = await fetch(`${API_BASE_URL}/curriculums/${curriculumId}/subjects/${entryId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (!res.ok) throw new Error(await res.text());
+        return await res.json();
+    },
+    async deleteCurriculumSubject(curriculumId, entryId) {
+        const res = await fetch(`${API_BASE_URL}/curriculums/${curriculumId}/subjects/${entryId}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(await res.text());
+    },
+    async copyCurriculumPlan(curriculumId, sourceId) {
+        const res = await fetch(`${API_BASE_URL}/curriculums/${curriculumId}/copy-from/${sourceId}`, { method: 'POST' });
+        if (!res.ok) throw new Error(await res.text());
+        return await res.json();
+    },
     async addSubjectToCurriculum(curriculumId, subjectData) {
         const res = await fetch(`${API_BASE_URL}/curriculums/${curriculumId}/subjects`, {
             method: 'POST',
@@ -205,6 +223,7 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('academicApp', () => ({
         currentTab: 'dashboard',
         activeCurriculumTabId: null,
+        curProgramId: null, curSearch: '', curFilter: 0, curYear: 1, editingCurriculumSubjectId: null, copySourceId: '',
 
         tabTitles: {
             'dashboard': 'Dashboard General',
@@ -234,6 +253,12 @@ document.addEventListener('alpine:init', () => {
         languages: [],
         searchResults: [],
 
+        // Panou lateral (drawer) pentru adăugare / editare
+        drawer: null,
+        personSearch: '', personDept: '', editingEmployments: [],
+        employmentTypes: [{ key: 'Titular', label: 'Titular' }, { key: 'InternalMultiJob', label: 'Cumul intern' }, { key: 'ExternalMultiJob', label: 'Cumul extern' }],
+        toastMsg: '', toastKind: 'ok', _toastTimer: null,
+
         // Stări de Editare
         isEditingDepartment: false,
         editingDepartmentId: null,
@@ -252,7 +277,12 @@ document.addEventListener('alpine:init', () => {
         importError: '',
 
         // Calificări
-        qual: { professorId: '', loaded: false, busy: false, dirty: false, saved: false, error: '', filter: '', subjectIds: [], languageIds: [] },
+        qual: {
+            mode: (() => { try { return localStorage.getItem('qualMode') === 'subjects' ? 'subjects' : 'profs'; } catch (e) { return 'profs'; } })(),
+            all: {}, loaded: false, state: '', error: '',
+            profId: '', profSearch: '', profFilter: 'all', addSearch: '',
+            subjectId: '', subjSearch: '', subjFilter: 'all', profAddSearch: ''
+        },
 
         // Model de calcul
         wl: {
@@ -290,7 +320,7 @@ document.addEventListener('alpine:init', () => {
         personForm: {
             firstName: '', lastName: '', patronymic: '', email: '', phone: '',
             academicTitle: '', academicDegree: '', departmentId: '',
-            employmentType: 'Titular', position: 'Lector', teachingLoad: 1.0
+            employmentType: 'Titular', position: 'Asistent universitar', teachingLoad: 1.0
         },
 
         subjectForm: { code: '', name: '', credits: 5, totalHours: 120, description: '' },
@@ -321,53 +351,166 @@ document.addEventListener('alpine:init', () => {
             studentCount: 20
         },
 
-        assignmentForm: {
-            professorProfileId: '',
-            subjectId: '',
-            groupId: '',
-            subgroupId: '',
-            languageId: '',
-            activityType: 'Lecture',
-            hours: 30,
-            semester: 1,
-            academicYear: '2026-2027'
+        // ===== Repartizare sarcină didactică: pe grupe / pe profesori =====
+        asg: {
+            mode: (() => { try { return localStorage.getItem('asgMode') === 'profs' ? 'profs' : 'groups'; } catch (e) { return 'groups'; } })(),
+            year: '2026-2027', semester: 1,
+            groupId: '', profId: '', groupSearch: '', profSearch: '', profFilter: 'all',
+            list: [], quals: {}, summary: null, needs: [], stats: {},
+            pickKey: '', pickHours: '',
+            form: { subjectId: '', groupId: '', type: 0, hours: '' },
+            check: null, error: '', busy: false, loaded: false
         },
-        assignCheck: null,
 
-        // ===== Calificări =====
-        qualSubjects() {
-            const f = this.qual.filter.trim().toLowerCase();
-            return this.subjects.filter(s => !f || s.name.toLowerCase().includes(f) || (s.code || '').toLowerCase().includes(f));
-        },
-        qualSelectShown(on) {
-            const shown = this.qualSubjects().map(s => s.id);
-            const rest = this.qual.subjectIds.filter(id => !shown.includes(id));
-            this.qual.subjectIds = on ? [...rest, ...shown] : rest;
-            this.qual.dirty = true; this.qual.saved = false;
-        },
-        async loadQualifications() {
-            const q = this.qual;
-            q.error = ''; q.loaded = false;
-            if (!q.professorId) return;
-            const res = await fetch(`${API_BASE_URL}/professors/${q.professorId}/qualifications`);
-            const data = await res.json();
-            if (!res.ok) { q.error = data.error || 'Nu s-au putut încărca calificările.'; return; }
-            q.subjectIds = data.subjectIds; q.languageIds = data.languageIds;
-            q.dirty = false; q.saved = false; q.loaded = true;
-        },
-        async saveQualifications() {
-            const q = this.qual;
-            q.busy = true; q.error = '';
+        // ===== Calificări: pe profesor / pe disciplină (salvare automată) =====
+        qualCode(langId) { const l = this.languages.find(x => x.id === langId); return l ? l.code : ''; },
+        qualOf(id) { return this.qual.all[id] || { subjectIds: [], languageIds: [] }; },
+        async qualOpen() {
+            const q = this.qual; q.error = '';
             try {
-                const res = await fetch(`${API_BASE_URL}/professors/${q.professorId}/qualifications`, {
-                    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ subjectIds: q.subjectIds, languageIds: q.languageIds })
-                });
+                const res = await fetch(`${API_BASE_URL}/qualifications`);
                 const data = await res.json();
-                if (!res.ok) { q.error = data.error || 'Salvarea a eșuat.'; return; }
-                q.dirty = false; q.saved = true;
-            } catch (e) { q.error = 'Nu s-a putut contacta serverul.'; }
-            finally { q.busy = false; }
+                q.all = Object.fromEntries((Array.isArray(data) ? data : []).map(x => [x.professorId, { subjectIds: x.subjectIds, languageIds: x.languageIds }]));
+                q.loaded = true;
+            } catch (e) { q.error = 'Nu s-au putut încărca calificările.'; }
+            this.qualEnsureSelection();
+        },
+        qualEnsureSelection() {
+            const q = this.qual;
+            if (!this.professors.some(p => p.id === q.profId)) { const f = this.qualProfList[0]; q.profId = f ? f.id : ''; }
+            if (!this.subjects.some(s => s.id === q.subjectId)) { const f = this.qualSubjectList[0]; q.subjectId = f ? f.id : ''; }
+        },
+        qualSetMode(m) {
+            this.qual.mode = m; this.qual.error = '';
+            try { localStorage.setItem('qualMode', m); } catch (e) { }
+        },
+        qualOpenProf(id) { this.qual.profId = id; this.qual.addSearch = ''; this.qualSetMode('profs'); },
+        qualOpenSubject(id) { this.qual.subjectId = id; this.qual.profAddSearch = ''; this.qualSetMode('subjects'); },
+        // Salvează imediat lista completă a profesorului; schimbarea apare pe loc, iar la eroare se anulează
+        qualSave(profId, subjectIds, languageIds) {
+            const q = this.qual, prev = this.qualOf(profId);
+            q.all = { ...q.all, [profId]: { subjectIds, languageIds } };
+            q.state = 'saving'; q.error = '';
+            this._qualChain = (this._qualChain || Promise.resolve()).then(async () => {
+                try {
+                    const res = await fetch(`${API_BASE_URL}/professors/${profId}/qualifications`, {
+                        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ subjectIds, languageIds })
+                    });
+                    if (!res.ok) { let m = ''; try { m = (await res.json()).error; } catch (e) { } throw new Error(m || 'Salvarea a eșuat.'); }
+                    q.state = 'saved';
+                } catch (e) {
+                    q.all = { ...q.all, [profId]: prev }; q.state = ''; q.error = e.message;
+                }
+            });
+            return this._qualChain;
+        },
+        qualStatus(id) {
+            const x = this.qualOf(id), s = x.subjectIds.length, l = x.languageIds.length;
+            if (s && l) return { key: 'ok', label: 'complet', cls: 'bg-emerald-100 text-emerald-800' };
+            if (s) return { key: 'nolang', label: 'lipsește limba', cls: 'bg-amber-100 text-amber-800' };
+            if (l) return { key: 'nosub', label: 'fără discipline', cls: 'bg-amber-100 text-amber-800' };
+            return { key: 'none', label: 'necalificat', cls: 'bg-slate-100 text-slate-600' };
+        },
+        // ---- pe profesor ----
+        get qualProfCounts() {
+            let incomplete = 0, none = 0;
+            for (const p of this.professors) { const k = this.qualStatus(p.id).key; if (k === 'none') none++; else if (k !== 'ok') incomplete++; }
+            return { all: this.professors.length, incomplete, none };
+        },
+        get qualProfList() {
+            const q = this.qual, s = q.profSearch.trim().toLowerCase(), f = q.profFilter;
+            return this.professors.map(p => {
+                const st = this.qualStatus(p.id), x = this.qualOf(p.id);
+                const codes = x.languageIds.map(i => this.qualCode(i)).filter(Boolean).join(', ');
+                return { id: p.id, name: p.fullName, initials: this.asgInitials(p), role: this.asgRole(p), status: st,
+                    sub: x.subjectIds.length ? `${x.subjectIds.length} discipline${codes ? ' · ' + codes : ''}` : 'nicio calificare' };
+            }).filter(p => (!s || p.name.toLowerCase().includes(s))
+                && (f === 'all' || (f === 'none' ? p.status.key === 'none' : p.status.key !== 'none' && p.status.key !== 'ok')))
+              .sort((a, b) => (b.status.key !== 'none') - (a.status.key !== 'none') || a.name.localeCompare(b.name, 'ro'));
+        },
+        get qualProf() { return this.professors.find(p => p.id === this.qual.profId) || null; },
+        get qualProfInfo() {
+            const p = this.qualProf; if (!p) return null;
+            const st = this.qualStatus(p.id), x = this.qualOf(p.id);
+            return { initials: this.asgInitials(p), name: p.fullName, role: this.asgRole(p), status: st, nSubjects: x.subjectIds.length, nLangs: x.languageIds.length };
+        },
+        get qualProfLangs() {
+            const x = this.qualOf(this.qual.profId);
+            return this.languages.map(l => ({ id: l.id, code: l.code, name: l.name, on: x.languageIds.includes(l.id) }));
+        },
+        get qualProfSubjects() {
+            const x = this.qualOf(this.qual.profId);
+            return x.subjectIds.map(id => this.subjects.find(s => s.id === id)).filter(Boolean)
+                .sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+        },
+        get qualAddMatches() {
+            const t = this.qual.addSearch.trim().toLowerCase(); if (!t) return [];
+            const have = this.qualOf(this.qual.profId).subjectIds;
+            return this.subjects.filter(s => !have.includes(s.id) && (s.name.toLowerCase().includes(t) || (s.code || '').toLowerCase().includes(t)))
+                .sort((a, b) => a.name.localeCompare(b.name, 'ro')).slice(0, 8);
+        },
+        // discipline la care predau colegii din același departament
+        get qualSuggestions() {
+            const p = this.qualProf; if (!p) return [];
+            const depts = new Set((p.employments || []).filter(e => e.active).map(e => e.departmentId));
+            const have = this.qualOf(p.id).subjectIds, freq = new Map();
+            for (const c of this.professors) {
+                if (c.id === p.id || !(c.employments || []).some(e => e.active && depts.has(e.departmentId))) continue;
+                for (const sid of this.qualOf(c.id).subjectIds) if (!have.includes(sid)) freq.set(sid, (freq.get(sid) || 0) + 1);
+            }
+            return [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => this.subjects.find(s => s.id === id)).filter(Boolean).slice(0, 6);
+        },
+        qualToggleLang(langId) {
+            const x = this.qualOf(this.qual.profId);
+            this.qualSave(this.qual.profId, x.subjectIds, x.languageIds.includes(langId) ? x.languageIds.filter(i => i !== langId) : [...x.languageIds, langId]);
+        },
+        qualAddSubject(sid) {
+            const x = this.qualOf(this.qual.profId);
+            if (!x.subjectIds.includes(sid)) this.qualSave(this.qual.profId, [...x.subjectIds, sid], x.languageIds);
+            this.qual.addSearch = '';
+        },
+        qualRemoveSubject(sid) {
+            const x = this.qualOf(this.qual.profId);
+            this.qualSave(this.qual.profId, x.subjectIds.filter(i => i !== sid), x.languageIds);
+        },
+        // ---- pe disciplină ----
+        get qualSubjectCounts() {
+            const m = new Map();
+            for (const x of Object.values(this.qual.all)) for (const sid of x.subjectIds) m.set(sid, (m.get(sid) || 0) + 1);
+            return m;
+        },
+        get qualSubjectFilterCounts() {
+            const m = this.qualSubjectCounts, covered = this.subjects.filter(s => m.has(s.id)).length;
+            return { all: this.subjects.length, none: this.subjects.length - covered, covered };
+        },
+        get qualSubjectList() {
+            const q = this.qual, s = q.subjSearch.trim().toLowerCase(), f = q.subjFilter, m = this.qualSubjectCounts;
+            return this.subjects.filter(x => (!s || x.name.toLowerCase().includes(s) || (x.code || '').toLowerCase().includes(s))
+                && (f === 'all' || (f === 'none' ? !m.has(x.id) : m.has(x.id))))
+                .map(x => ({ id: x.id, name: x.name, code: x.code, count: m.get(x.id) || 0 }))
+                .sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+        },
+        get qualSubject() { return this.subjects.find(s => s.id === this.qual.subjectId) || null; },
+        _qualProfRow(p) {
+            const x = this.qualOf(p.id);
+            return { id: p.id, name: p.fullName, initials: this.asgInitials(p), role: this.asgRole(p),
+                langs: x.languageIds.map(i => this.qualCode(i)).filter(Boolean).join(' · '), noLang: x.languageIds.length === 0 };
+        },
+        get qualIn() {
+            const sid = this.qual.subjectId;
+            return this.professors.filter(p => this.qualOf(p.id).subjectIds.includes(sid)).map(p => this._qualProfRow(p))
+                .sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+        },
+        get qualOut() {
+            const sid = this.qual.subjectId, t = this.qual.profAddSearch.trim().toLowerCase();
+            return this.professors.filter(p => !this.qualOf(p.id).subjectIds.includes(sid) && (!t || p.fullName.toLowerCase().includes(t)))
+                .map(p => this._qualProfRow(p))
+                .sort((a, b) => a.noLang - b.noLang || a.name.localeCompare(b.name, 'ro'));
+        },
+        qualToggleProfForSubject(profId, add) {
+            const x = this.qualOf(profId), sid = this.qual.subjectId;
+            this.qualSave(profId, add ? [...x.subjectIds, sid] : x.subjectIds.filter(i => i !== sid), x.languageIds);
         },
 
         // ===== Model de calcul =====
@@ -405,13 +548,13 @@ document.addEventListener('alpine:init', () => {
             const n = this.wl.norm;
             const r = await this.wlCall(`/workload-models/${this.wl.selectedId}/norms`, 'POST',
                 { position: n.position, minHours: Number(n.min), baseNormHours: Number(n.base), maxHours: Number(n.max) });
-            if (r) { n.position = ''; await this.selectWorkloadModel(this.wl.selectedId); }
+            if (r) { n.position = ''; this.drawer = null; this.notify('Norma a fost adăugată.'); await this.selectWorkloadModel(this.wl.selectedId); }
         },
         async addWorkloadCoefficient() {
             const c = this.wl.coef;
             const r = await this.wlCall(`/workload-models/${this.wl.selectedId}/coefficients`, 'POST',
                 { activityType: Number(c.type), coefficient: Number(c.value) });
-            if (r) await this.selectWorkloadModel(this.wl.selectedId);
+            if (r) { this.drawer = null; this.notify('Coeficientul a fost salvat.'); await this.selectWorkloadModel(this.wl.selectedId); }
         },
         async activateWorkloadModel() {
             if (await this.wlCall(`/workload-models/${this.wl.selectedId}/activate`, 'POST')) await this.loadWorkloadModels();
@@ -488,6 +631,8 @@ document.addEventListener('alpine:init', () => {
             const data = await res.json();
             if (!res.ok) { t.roomError = data.error || 'Nu s-a putut adăuga sala.'; return; }
             t.newRoom.code = '';
+            this.drawer = null;
+            this.notify('Sala a fost adăugată.');
             t.rooms = await fetch(`${API_BASE_URL}/rooms`).then(r => r.json());
         },
 
@@ -654,6 +799,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         async init() {
+            this.$watch('currentTab', t => { if (t === 'assignments') this.asgOpen(); if (t === 'qualifications') this.qualOpen(); });
             await this.loadAllData();
         },
 
@@ -668,9 +814,7 @@ document.addEventListener('alpine:init', () => {
                 this.loadGroups(),
                 this.loadLanguages()
             ]);
-            if (this.curriculums.length > 0 && !this.activeCurriculumTabId) {
-                this.activeCurriculumTabId = this.curriculums[0].id;
-            }
+            this.initCurriculumSelection();
         },
 
         async loadDashboard() { try { this.stats = await ApiService.getDashboardStats(); } catch (e) { console.error(e); } },
@@ -699,6 +843,112 @@ document.addEventListener('alpine:init', () => {
             });
         },
 
+        // === CURRICULUM: program → versiune → an → semestru ===
+        curVersionsOf(programId) {
+            return this.curriculums.filter(c => c.studyProgramId === programId).sort((a, b) => String(b.version).localeCompare(String(a.version)));
+        },
+        curProgramGroups(programId) {
+            const ids = this.curriculums.filter(c => c.studyProgramId === programId).map(c => c.id);
+            return this.groups.filter(g => ids.includes(g.curriculumId)).length;
+        },
+        get curAllPrograms() {
+            return this.studyPrograms.map(sp => {
+                const latest = this.curVersionsOf(sp.id)[0];
+                const n = latest ? (latest.subjects || []).length : 0;
+                return { id: sp.id, code: sp.code, name: sp.name, level: sp.degreeLevel, groups: this.curProgramGroups(sp.id), n, hasPlan: n > 0 };
+            });
+        },
+        get curPrograms() {
+            const q = (this.curSearch || '').trim().toLowerCase();
+            return this.curAllPrograms
+                .filter(p => !q || (p.code + ' ' + p.name).toLowerCase().includes(q))
+                .filter(p => this.curFilter === 0 || (this.curFilter === 1 ? p.hasPlan : !p.hasPlan))
+                .sort((a, b) => (b.hasPlan - a.hasPlan) || (b.groups - a.groups) || a.code.localeCompare(b.code));
+        },
+        get curFilterTabs() {
+            const all = this.curAllPrograms;
+            return [
+                { label: 'Toate', n: all.length },
+                { label: 'Cu plan', n: all.filter(p => p.hasPlan).length },
+                { label: 'De completat', n: all.filter(p => !p.hasPlan).length }
+            ];
+        },
+        get curSelProgram() { return this.studyPrograms.find(p => p.id === this.curProgramId) || null; },
+        get curVersions() { return this.curProgramId ? this.curVersionsOf(this.curProgramId) : []; },
+        get curActive() { return this.curriculums.find(c => c.id === this.activeCurriculumTabId) || null; },
+        get curSubjects() { return this.curActive ? (this.curActive.subjects || []) : []; },
+        get curHasPlan() { return this.curSubjects.length > 0; },
+        get curGroupsCount() { return this.curProgramId ? this.curProgramGroups(this.curProgramId) : 0; },
+        get curTotalHours() { return this.curSubjects.reduce((a, s) => a + s.lectureHours + s.seminarHours + s.labHours, 0); },
+        get curYearTabs() {
+            const maxYear = Math.max(this.curSelProgram ? this.curSelProgram.durationYears || 0 : 0, ...this.curSubjects.map(s => s.yearOfStudy), 1);
+            return Array.from({ length: maxYear }, (_, i) => ({ year: i + 1, n: this.curSubjects.filter(s => s.yearOfStudy === i + 1).length }));
+        },
+        get curSemesters() {
+            return [1, 2].map(no => {
+                const rows = this.curSubjects.filter(s => s.yearOfStudy === this.curYear && s.semester === no)
+                    .map(s => ({ ...s, total: s.lectureHours + s.seminarHours + s.labHours }));
+                return { no, rows, total: rows.reduce((a, r) => a + r.total, 0) };
+            });
+        },
+        get curCopySources() {
+            return this.curriculums.filter(c => c.id !== this.activeCurriculumTabId && (c.subjects || []).length > 0).map(c => {
+                const sp = this.studyPrograms.find(p => p.id === c.studyProgramId);
+                return { id: c.id, label: (sp ? sp.code + ' · ' + sp.name : 'Program') + ' · ' + c.version + ' (' + c.subjects.length + ' discipline)' };
+            });
+        },
+        curriculumLabel(c) {
+            const sp = this.studyPrograms.find(p => p.id === c.studyProgramId);
+            return (sp ? sp.code + ' · ' + sp.name : 'Program') + ' · versiunea ' + c.version;
+        },
+        initCurriculumSelection() {
+            if (this.curProgramId || this.studyPrograms.length === 0) return;
+            const first = this.curPrograms[0];
+            if (first) this.selectCurProgram(first.id);
+        },
+        selectCurProgram(id) {
+            this.curProgramId = id;
+            const latest = this.curVersionsOf(id)[0];
+            this.activeCurriculumTabId = latest ? latest.id : null;
+            this.curYear = 1;
+            this.copySourceId = '';
+        },
+        selectCurVersion(id) { this.activeCurriculumTabId = id; this.curYear = 1; this.copySourceId = ''; },
+        newCurriculumVersion() {
+            this.openDrawer('curriculum');
+            this.curriculumForm.studyProgramId = this.curProgramId || '';
+        },
+        editCurrentCurriculum() {
+            const c = this.curActive;
+            if (c) this.editCurriculum({ id: c.id, studyProgramId: c.studyProgramId, version: c.version, isActive: c.isActive });
+        },
+        editCurriculumSubject(cs) {
+            this.editingCurriculumSubjectId = cs.id;
+            this.curriculumSubjectForm = {
+                curriculumId: this.activeCurriculumTabId, subjectId: cs.subjectId, languageId: cs.languageId,
+                yearOfStudy: cs.yearOfStudy, semester: cs.semester,
+                lectureHours: cs.lectureHours, seminarHours: cs.seminarHours, labHours: cs.labHours
+            };
+            this.drawer = 'curriculumSubject';
+        },
+        async removeCurriculumSubject(cs) {
+            if (!confirm('Elimini „' + (cs.subjectName || 'disciplina') + '” din acest plan?')) return;
+            try {
+                await ApiService.deleteCurriculumSubject(this.activeCurriculumTabId, cs.id);
+                this.notify('Disciplina a fost eliminată din plan.');
+                await this.loadCurriculums();
+            } catch (err) { this.notify('Eroare: ' + err.message); }
+        },
+        async copyCurriculumPlanFromSource() {
+            if (!this.copySourceId || !this.activeCurriculumTabId) { this.notify('Selectați planul de la care copiați.'); return; }
+            try {
+                const r = await ApiService.copyCurriculumPlan(this.activeCurriculumTabId, this.copySourceId);
+                this.notify('Au fost copiate ' + r.copied + ' discipline. Ajustează-le acum după nevoie.');
+                this.copySourceId = '';
+                await this.loadCurriculums();
+            } catch (err) { this.notify('Eroare: ' + err.message); }
+        },
+
         get filteredCurriculums() {
             if (!this.groupForm.studyProgramId) return this.curriculums;
             return this.curriculums.filter(c => c.studyProgramId === this.groupForm.studyProgramId);
@@ -707,18 +957,20 @@ document.addEventListener('alpine:init', () => {
         // === PROGRAME DE STUDII (CREATE / EDIT) ===
         editStudyProgram(sp) {
             this.isEditingStudyProgram = true;
+            this.drawer = 'studyProgram';
             this.editingStudyProgramId = sp.id;
             this.studyProgramForm = { code: sp.code, name: sp.name, degreeLevel: sp.degreeLevel, durationYears: sp.durationYears };
         },
         cancelStudyProgramEdit() {
             this.isEditingStudyProgram = false;
+            this.drawer = null;
             this.editingStudyProgramId = null;
             this.studyProgramForm = { code: '', name: '', degreeLevel: 'Licență', durationYears: 3 };
         },
         async submitStudyProgram() {
             try {
                 if (!this.studyProgramForm.code || !this.studyProgramForm.name) {
-                    alert('Codul și numele programului sunt obligatorii.'); return;
+                    this.notify('Codul și numele programului sunt obligatorii.'); return;
                 }
                 const payload = {
                     ...this.studyProgramForm,
@@ -726,71 +978,106 @@ document.addEventListener('alpine:init', () => {
                 };
                 if (this.isEditingStudyProgram) {
                     await ApiService.updateStudyProgram(this.editingStudyProgramId, payload);
-                    alert('Programul de studii a fost actualizat!');
+                    this.notify('Programul de studii a fost actualizat!');
                 } else {
                     await ApiService.createStudyProgram(payload);
-                    alert('Program de studii adăugat!');
+                    this.notify('Program de studii adăugat!');
                 }
                 this.cancelStudyProgramEdit();
                 await this.loadStudyPrograms();
-            } catch (err) { alert('Eroare: ' + err.message); }
+            } catch (err) { this.notify('Eroare: ' + err.message); }
         },
 
         // === DEPARTAMENTE (CREATE / EDIT) ===
         editDepartment(dept) {
             this.isEditingDepartment = true;
+            this.drawer = 'department';
             this.editingDepartmentId = dept.id;
             this.departmentForm = { code: dept.code, name: dept.name, description: dept.description || '' };
         },
         cancelDepartmentEdit() {
             this.isEditingDepartment = false;
+            this.drawer = null;
             this.editingDepartmentId = null;
             this.departmentForm = { code: '', name: '', description: '' };
         },
         async submitDepartment() {
             try {
                 if (!this.departmentForm.name || !this.departmentForm.code) {
-                    alert('Codul și numele sunt obligatorii.'); return;
+                    this.notify('Codul și numele sunt obligatorii.'); return;
                 }
                 if (this.isEditingDepartment) {
                     await ApiService.updateDepartment(this.editingDepartmentId, this.departmentForm);
-                    alert('Departament actualizat!');
+                    this.notify('Departament actualizat!');
                 } else {
                     await ApiService.createDepartment(this.departmentForm);
-                    alert('Departament adăugat!');
+                    this.notify('Departament adăugat!');
                 }
                 this.cancelDepartmentEdit();
                 await this.loadDepartments();
-            } catch (err) { alert('Eroare: ' + err.message); }
+            } catch (err) { this.notify('Eroare: ' + err.message); }
         },
 
         // === PROFESORI / PERSOANE (CREATE / EDIT) ===
         editPerson(prof) {
             this.isEditingPerson = true;
+            this.drawer = 'person';
             this.editingPersonId = prof.personId;
-            const names = (prof.fullName || '').split(' ');
+            const all = prof.employments || [];
+            this.editingEmployments = all.filter(e => e.active);
+            const emp = this.editingEmployments[0] || all[0];
             this.personForm = {
-                firstName: names[1] || '',
-                lastName: names[0] || '',
-                patronymic: '',
+                firstName: prof.firstName || '',
+                lastName: prof.lastName || '',
+                patronymic: prof.patronymic || '',
                 email: prof.email || '',
-                phone: '',
+                phone: prof.phone || '',
                 academicTitle: prof.academicTitle || '',
-                academicDegree: '',
-                departmentId: (prof.employments && prof.employments[0]) ? prof.employments[0].departmentId : '',
-                employmentType: 'Titular',
-                position: 'Profesor',
-                teachingLoad: 1.0
+                academicDegree: prof.academicDegree || '',
+                departmentId: emp ? emp.departmentId : '',
+                employmentType: emp ? this.employmentKey(emp.employmentType) : 'Titular',
+                position: emp ? (emp.position || 'Lector universitar') : 'Lector universitar',
+                teachingLoad: emp ? emp.teachingLoad : 1.0
             };
+        },
+        // la schimbarea departamentului (în editare) se încarcă angajarea persoanei din acel departament
+        onPersonDepartmentChange() {
+            const emp = this.isEditingPerson && this.editingEmployments.find(e => e.departmentId === this.personForm.departmentId);
+            if (emp) {
+                this.personForm.employmentType = this.employmentKey(emp.employmentType);
+                this.personForm.position = emp.position || this.personForm.position;
+                this.personForm.teachingLoad = emp.teachingLoad;
+            }
+        },
+        employmentKey(n) { return (this.employmentTypes[Number(n)] || this.employmentTypes[0]).key; },
+        empLabel(n) { return (this.employmentTypes[Number(n)] || this.employmentTypes[0]).label; },
+        empBadge(n) {
+            return ['bg-indigo-50 text-indigo-800', 'bg-amber-100 text-amber-800', 'bg-slate-100 text-slate-700'][Number(n)] || 'bg-slate-100 text-slate-700';
+        },
+        activeEmps(p) { return (p.employments || []).filter(e => e.active); },
+        initials(p) { return ((p.lastName || '')[0] || '') + ((p.firstName || '')[0] || ''); },
+        get positionOptions() {
+            const base = ['Asistent universitar', 'Lector universitar', 'Conferențiar universitar', 'Profesor universitar'];
+            const cur = this.personForm.position;
+            return cur && !base.includes(cur) ? [...base, cur] : base;
+        },
+        get filteredProfessors() {
+            const q = (this.personSearch || '').trim().toLowerCase();
+            const dept = this.personDept;
+            return [...this.professors]
+                .filter(p => !q || (p.fullName || '').toLowerCase().includes(q) || (p.email || '').toLowerCase().includes(q))
+                .filter(p => !dept || this.activeEmps(p).some(e => e.departmentId === dept))
+                .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || '', 'ro'));
         },
         cancelPersonEdit() {
             this.isEditingPerson = false;
+            this.drawer = null;
             this.editingPersonId = null;
             this.resetPersonForm();
         },
         async submitPersonOrEmployment() {
             try {
-                if (!this.personForm.departmentId) { alert('Selectați un departament.'); return; }
+                if (!this.personForm.departmentId) { this.notify('Selectați un departament.'); return; }
                 const payload = {
                     ...this.personForm,
                     employmentType: EmploymentTypeMap[this.personForm.employmentType] ?? 0,
@@ -799,37 +1086,41 @@ document.addEventListener('alpine:init', () => {
 
                 if (this.isEditingPerson) {
                     await ApiService.updatePerson(this.editingPersonId, payload);
-                    alert("Datele profesorului au fost actualizate!");
+                    this.notify("Datele profesorului au fost actualizate!");
                     this.cancelPersonEdit();
                 } else if (this.isExistingPerson && this.selectedPerson) {
                     await ApiService.addEmploymentForExistingPerson(this.selectedPerson.id, payload);
-                    alert("Angajare adăugată!");
+                    this.notify("Angajare adăugată!");
                     this.resetPersonForm();
+                    this.drawer = null;
                 } else {
                     await ApiService.createPersonWithEmployment(payload);
-                    alert("Profesor nou adăugat!");
+                    this.notify("Profesor nou adăugat!");
                     this.resetPersonForm();
+                    this.drawer = null;
                 }
                 await this.loadProfessors();
                 await this.loadDashboard();
-            } catch (err) { alert(`Eroare: ${err.message}`); }
+            } catch (err) { this.notify(`Eroare: ${err.message}`); }
         },
 
         // === DISCIPLINE (CREATE / EDIT) ===
         editSubject(subj) {
             this.isEditingSubject = true;
+            this.drawer = 'subject';
             this.editingSubjectId = subj.id;
             this.subjectForm = { code: subj.code, name: subj.name, credits: subj.credits, totalHours: subj.totalHours, description: subj.description || '' };
         },
         cancelSubjectEdit() {
             this.isEditingSubject = false;
+            this.drawer = null;
             this.editingSubjectId = null;
             this.subjectForm = { code: '', name: '', credits: 5, totalHours: 120, description: '' };
         },
         async submitSubject() {
             try {
                 if (!this.subjectForm.name || !this.subjectForm.code) {
-                    alert('Codul și numele disciplinei sunt obligatorii.'); return;
+                    this.notify('Codul și numele disciplinei sunt obligatorii.'); return;
                 }
                 const payload = {
                     ...this.subjectForm,
@@ -838,66 +1129,82 @@ document.addEventListener('alpine:init', () => {
                 };
                 if (this.isEditingSubject) {
                     await ApiService.updateSubject(this.editingSubjectId, payload);
-                    alert('Disciplina a fost actualizată!');
+                    this.notify('Disciplina a fost actualizată!');
                 } else {
                     await ApiService.createSubject(payload);
-                    alert('Disciplină adăugată cu succes!');
+                    this.notify('Disciplină adăugată cu succes!');
                 }
                 this.cancelSubjectEdit();
                 await this.loadSubjects();
-            } catch (err) { alert('Eroare: ' + err.message); }
+            } catch (err) { this.notify('Eroare: ' + err.message); }
         },
 
         // === CURRICULUM (CREATE / EDIT / ADD SUBJECT) ===
         editCurriculum(curr) {
             this.isEditingCurriculum = true;
+            this.drawer = 'curriculum';
             this.editingCurriculumId = curr.id;
             this.curriculumForm = { studyProgramId: curr.studyProgramId, version: curr.version, isActive: curr.isActive };
         },
         cancelCurriculumEdit() {
             this.isEditingCurriculum = false;
+            this.drawer = null;
             this.editingCurriculumId = null;
             this.curriculumForm = { studyProgramId: '', version: '2026-2027', isActive: true };
         },
         async submitCurriculum() {
+            let createdId = null, createdProgram = null;
             try {
                 if (!this.curriculumForm.studyProgramId || !this.curriculumForm.version) {
-                    alert('Selectați programul de studii și versiunea.'); return;
+                    this.notify('Selectați programul de studii și versiunea.'); return;
                 }
                 if (this.isEditingCurriculum) {
                     await ApiService.updateCurriculum(this.editingCurriculumId, this.curriculumForm);
-                    alert('Curriculum actualizat!');
+                    this.notify('Curriculum actualizat!');
                 } else {
-                    await ApiService.createCurriculum(this.curriculumForm);
-                    alert('Curriculum adăugat!');
+                    const created = await ApiService.createCurriculum(this.curriculumForm);
+                    this.notify('Curriculum adăugat!');
+                    createdId = created.id; createdProgram = this.curriculumForm.studyProgramId;
                 }
                 this.cancelCurriculumEdit();
                 await this.loadCurriculums();
-            } catch (err) { alert('Eroare: ' + err.message); }
+                if (createdId) { this.curProgramId = createdProgram; this.activeCurriculumTabId = createdId; this.curYear = 1; }
+            } catch (err) { this.notify('Eroare: ' + err.message); }
         },
         async submitCurriculumSubject() {
             try {
                 if (!this.curriculumSubjectForm.curriculumId || !this.curriculumSubjectForm.subjectId || !this.curriculumSubjectForm.languageId) {
-                    alert('Selectați curriculumul, disciplina și limba.'); return;
+                    this.notify('Selectați curriculumul, disciplina și limba.'); return;
                 }
-                await ApiService.addSubjectToCurriculum(this.curriculumSubjectForm.curriculumId, {
-                    subjectId: this.curriculumSubjectForm.subjectId,
-                    languageId: this.curriculumSubjectForm.languageId,
-                    yearOfStudy: parseInt(this.curriculumSubjectForm.yearOfStudy),
-                    semester: parseInt(this.curriculumSubjectForm.semester),
-                    lectureHours: parseInt(this.curriculumSubjectForm.lectureHours),
-                    seminarHours: parseInt(this.curriculumSubjectForm.seminarHours),
-                    labHours: parseInt(this.curriculumSubjectForm.labHours)
-                });
-                alert('Disciplina a fost asociată cu succes în curriculum!');
+                const f = this.curriculumSubjectForm;
+                const payload = {
+                    subjectId: f.subjectId,
+                    languageId: f.languageId,
+                    yearOfStudy: parseInt(f.yearOfStudy),
+                    semester: parseInt(f.semester),
+                    lectureHours: parseInt(f.lectureHours) || 0,
+                    seminarHours: parseInt(f.seminarHours) || 0,
+                    labHours: parseInt(f.labHours) || 0
+                };
+                if (this.editingCurriculumSubjectId) {
+                    await ApiService.updateCurriculumSubject(f.curriculumId, this.editingCurriculumSubjectId, payload);
+                    this.notify('Disciplina a fost actualizată.');
+                } else {
+                    await ApiService.addSubjectToCurriculum(f.curriculumId, payload);
+                    this.notify('Disciplina a fost adăugată în plan.');
+                }
+                this.curYear = payload.yearOfStudy;
                 await this.loadCurriculums();
+                this.editingCurriculumSubjectId = null;
                 this.curriculumSubjectForm = { curriculumId: '', subjectId: '', languageId: '', yearOfStudy: 1, semester: 1, lectureHours: 30, seminarHours: 15, labHours: 15 };
-            } catch (err) { alert('Eroare: ' + err.message); }
+                this.drawer = null;
+            } catch (err) { this.notify('Eroare: ' + err.message); }
         },
 
         // === GRUPE (CREATE / EDIT) ===
         editGroup(grp) {
             this.isEditingGroup = true;
+            this.drawer = 'group';
             this.editingGroupId = grp.id;
             this.groupForm = {
                 code: grp.code,
@@ -910,13 +1217,14 @@ document.addEventListener('alpine:init', () => {
         },
         cancelGroupEdit() {
             this.isEditingGroup = false;
+            this.drawer = null;
             this.editingGroupId = null;
             this.groupForm = { code: '', studyProgramId: '', curriculumId: '', yearOfStudy: 1, languageId: '', studentCount: 20 };
         },
         async submitGroup() {
             try {
                 if (!this.groupForm.code || !this.groupForm.studyProgramId || !this.groupForm.curriculumId || !this.groupForm.languageId) {
-                    alert("Completati toate opțiunile din dropdown-uri."); return;
+                    this.notify("Completati toate opțiunile din dropdown-uri."); return;
                 }
 
                 const payload = {
@@ -933,59 +1241,315 @@ document.addEventListener('alpine:init', () => {
                     if (payload.studentCount > 26) {
                         await ApiService.generateSubgroups(this.editingGroupId);
                     }
-                    alert("Grupa a fost actualizată!");
+                    this.notify("Grupa a fost actualizată!");
                 } else {
                     const createdGroup = await ApiService.createGroup(payload);
                     if (payload.studentCount > 26) {
                         await ApiService.generateSubgroups(createdGroup.id);
                     }
-                    alert("Grupa a fost creată cu succes!");
+                    this.notify("Grupa a fost creată cu succes!");
                 }
                 this.cancelGroupEdit();
                 await this.loadGroups();
                 await this.loadDashboard();
-            } catch (err) { alert(`Eroare la salvarea grupei: ${err.message}`); }
+            } catch (err) { this.notify(`Eroare la salvarea grupei: ${err.message}`); }
         },
 
-        async submitAssignment() {
+        // ===== Repartizare: încărcare și calcul =====
+        asgTypeLabel(t) { return ['Curs', 'Seminar', 'Laborator'][t] || ''; },
+        asgR1(v) { return Math.round((Number(v) || 0) * 10) / 10; },
+        asgCoef(t) {
+            const c = this.asg.summary && this.asg.summary.coefficients;
+            return c && c[String(t)] != null ? Number(c[String(t)]) : 1;
+        },
+        asgInitials(p) { return ((p.lastName || '').charAt(0) + (p.firstName || '').charAt(0)).toUpperCase() || '?'; },
+        asgRole(p) {
+            const e = (p.employments || []).find(x => x.active) || (p.employments || [])[0];
+            return e ? [e.position, e.departmentCode].filter(Boolean).join(' · ') : '';
+        },
+        asgShortName(profId) {
+            const p = this.professors.find(x => x.id === profId);
+            return p ? `${p.lastName} ${(p.firstName || '').charAt(0)}.` : '—';
+        },
+        asgLoadOf(profId) { return this.asg.summary ? (this.asg.summary.professors.find(x => x.id === profId) || null) : null; },
+        asgQualified(profId, subjectId, languageId) {
+            const q = this.asg.quals[profId];
+            return !!q && q.subjectIds.includes(subjectId) && q.languageIds.includes(languageId);
+        },
+        async asgOpen() { await this.asgReload(); },
+        async asgReload() {
+            const a = this.asg, year = (a.year || '').trim();
+            if (!/^\d{4}-\d{4}$/.test(year)) { a.error = 'Anul universitar trebuie să fie în formatul 2026-2027.'; return; }
+            a.error = '';
             try {
-                if (this.assignmentForm.activityType === 'Lecture' && this.assignmentForm.subgroupId) {
-                    alert("Cursul nu poate fi atribuit pe subgrupe!"); return;
+                const yr = encodeURIComponent(year);
+                const [list, summary, quals] = await Promise.all([
+                    fetch(`${API_BASE_URL}/teachingassignments?academicYear=${yr}`).then(r => r.json()),
+                    fetch(`${API_BASE_URL}/workload-summary?academicYear=${yr}`).then(r => r.json()),
+                    fetch(`${API_BASE_URL}/qualifications`).then(r => r.json())
+                ]);
+                a.list = Array.isArray(list) ? list : [];
+                a.summary = summary && summary.professors ? summary : null;
+                a.quals = Object.fromEntries((Array.isArray(quals) ? quals : []).map(q => [q.professorId, q]));
+                a.loaded = true;
+            } catch (e) { a.error = 'Nu s-au putut încărca repartizările.'; }
+            this.asgRebuild();
+            this.asgEnsureSelection();
+        },
+        // Ce cere planul fiecărei grupe în semestrul ales și cât e deja repartizat
+        asgRebuild() {
+            const a = this.asg, sem = parseInt(a.semester);
+            const cur = new Map(this.curriculums.map(c => [c.id, c]));
+            const items = new Map();
+            for (const it of a.list) {
+                if (it.semester !== sem) continue;
+                const k = `${it.groupId}|${it.subjectId}|${it.languageId}|${it.activityType}`;
+                if (!items.has(k)) items.set(k, []);
+                items.get(k).push(it);
+            }
+            const needs = [], stats = {};
+            for (const g of this.groups) {
+                const st = stats[g.id] = { req: 0, ass: 0 };
+                const c = cur.get(g.curriculumId);
+                if (!c) continue;
+                for (const r of c.subjects || []) {
+                    if (r.yearOfStudy !== g.yearOfStudy || r.semester !== sem) continue;
+                    [r.lectureHours, r.seminarHours, r.labHours].forEach((h, t) => {
+                        if (!(h > 0)) return;
+                        const key = `${g.id}|${r.subjectId}|${r.languageId}|${t}`;
+                        const its = items.get(key) || [];
+                        const assigned = its.reduce((x, i) => x + i.hours, 0);
+                        st.req += h; st.ass += Math.min(h, assigned);
+                        needs.push({ key, groupId: g.id, groupCode: g.code, subjectId: r.subjectId, subjectName: r.subjectName,
+                            languageId: r.languageId, languageCode: r.languageCode, type: t, required: h, assigned,
+                            remaining: Math.max(0, h - assigned), items: its });
+                    });
                 }
-                const payload = this.assignmentPayload();
+            }
+            a.needs = needs; a.stats = stats;
+            if (a.pickKey && !needs.some(n => n.key === a.pickKey)) a.pickKey = '';
+        },
+        asgEnsureSelection() {
+            const a = this.asg;
+            if (!this.groups.some(g => g.id === a.groupId)) {
+                const first = this.asgGroupList.find(g => g.req > g.ass) || this.asgGroupList[0];
+                a.groupId = first ? first.id : '';
+            }
+            if (!this.professors.some(p => p.id === a.profId)) {
+                const first = this.asgProfList[0];
+                a.profId = first ? first.id : '';
+            }
+        },
+        asgSetMode(m) {
+            this.asg.mode = m;
+            try { localStorage.setItem('asgMode', m); } catch (e) { }
+            this.asg.error = ''; this.asg.check = null;
+        },
+        asgOpenProf(id) { this.asg.profId = id; this.asgSetMode('profs'); },
+        asgOpenGroup(id) { this.asg.groupId = id; this.asg.pickKey = ''; this.asgSetMode('groups'); },
 
-                await ApiService.createTeachingAssignment(payload);
-                alert("Sarcina didactică a fost salvată!");
-                await this.loadDashboard();
-                await this.runAssignCheck();
-            } catch (err) { alert(`Eroare la repartizare: ${err.message}`); }
+        // ===== Repartizare: pe grupe =====
+        get asgGroupList() {
+            const q = this.asg.groupSearch.trim().toLowerCase();
+            return this.groups.filter(g => !q || g.code.toLowerCase().includes(q))
+                .sort((x, y) => x.code.localeCompare(y.code, 'ro', { numeric: true }))
+                .map(g => {
+                    const st = this.asg.stats[g.id] || { req: 0, ass: 0 };
+                    return { id: g.id, code: g.code, req: st.req, ass: st.ass, noPlan: st.req === 0,
+                        pct: st.req ? Math.round(st.ass / st.req * 100) : 0,
+                        meta: `Anul ${g.yearOfStudy} · ${g.studentCount} studenți${g.language ? ' · ' + g.language.code : ''}` };
+                });
+        },
+        get asgGroup() { return this.groups.find(g => g.id === this.asg.groupId) || null; },
+        get asgGroupStat() {
+            const s = this.asg.stats[this.asg.groupId] || { req: 0, ass: 0 };
+            return { req: s.req, ass: s.ass, pct: s.req ? Math.round(s.ass / s.req * 100) : 0 };
+        },
+        get asgGroupProgram() {
+            const g = this.asgGroup; const sp = g && this.studyPrograms.find(p => p.id === g.studyProgramId);
+            return sp ? sp.name : '';
+        },
+        get asgGroupRows() {
+            const rows = new Map();
+            for (const n of this.asg.needs) {
+                if (n.groupId !== this.asg.groupId) continue;
+                const k = n.subjectId + '|' + n.languageId;
+                if (!rows.has(k)) rows.set(k, { key: k, name: n.subjectName, lang: n.languageCode, cells: [null, null, null] });
+                rows.get(k).cells[n.type] = n;
+            }
+            return [...rows.values()].sort((x, y) => x.name.localeCompare(y.name, 'ro'));
+        },
+        get asgPick() { return this.asg.needs.find(n => n.key === this.asg.pickKey) || null; },
+        asgPickCell(n) { this.asg.pickKey = n.key; this.asg.pickHours = n.remaining || n.required; this.asg.error = ''; },
+        get asgCandidates() {
+            const n = this.asgPick; if (!n) return [];
+            const hours = parseInt(this.asg.pickHours) || 0, add = hours * this.asgCoef(n.type);
+            return this.professors.filter(p => this.asgQualified(p.id, n.subjectId, n.languageId)).map(p => {
+                const l = this.asgLoadOf(p.id), now = l ? l.conventionalHoursYear : 0, max = l ? l.maxHours : null;
+                const after = now + add;
+                return { id: p.id, name: p.fullName, initials: this.asgInitials(p), role: this.asgRole(p),
+                    now: this.asgR1(now), after: this.asgR1(after), max,
+                    pct: max ? Math.min(100, after / max * 100) : 0, over: max != null && after > max };
+            }).sort((x, y) => x.now - y.now || x.name.localeCompare(y.name, 'ro'));
+        },
+        // profesori calificați pentru disciplină, dar care nu predau în limba grupei
+        get asgMissingLang() {
+            const n = this.asgPick; if (!n) return 0;
+            return this.professors.filter(p => { const q = this.asg.quals[p.id]; return q && q.subjectIds.includes(n.subjectId) && !q.languageIds.includes(n.languageId); }).length;
+        },
+        async asgPost(payload) {
+            const res = await fetch(`${API_BASE_URL}/teachingassignments`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                let m = ''; try { m = (await res.json()).error; } catch (e) { }
+                throw new Error(m || 'Salvarea a eșuat.');
+            }
+            return res.json();
+        },
+        asgPayload(profId, n, hours) {
+            return { professorProfileId: profId, subjectId: n.subjectId, groupId: n.groupId, subgroupId: null,
+                languageId: n.languageId, activityType: n.type, hours, semester: parseInt(this.asg.semester),
+                academicYear: (this.asg.year || '').trim() };
+        },
+        async asgAssign(profId) {
+            const a = this.asg, n = this.asgPick; if (!n) return;
+            const hours = parseInt(a.pickHours);
+            if (!(hours > 0)) { a.error = 'Numărul de ore trebuie să fie pozitiv.'; return; }
+            a.busy = true; a.error = '';
+            try {
+                await this.asgPost(this.asgPayload(profId, n, hours));
+                this.notify(`Sarcina a fost atribuită: ${this.asgShortName(profId)} · ${n.subjectName} · ${this.asgTypeLabel(n.type)}.`);
+                await this.asgReload(); this.loadDashboard();
+                const now = this.asgPick;
+                if (now && now.remaining > 0) a.pickHours = now.remaining; else a.pickKey = '';
+            } catch (e) { a.error = e.message; } finally { a.busy = false; }
+        },
+        async asgRemove(it) {
+            const p = this.asgShortName(it.professorProfileId);
+            if (!confirm(`Elimini repartizarea (${p}, ${it.hours} h)?`)) return;
+            const res = await fetch(`${API_BASE_URL}/teachingassignments/${it.id}`, { method: 'DELETE' });
+            if (!res.ok) {
+                let m = ''; try { m = (await res.json()).error; } catch (e) { }
+                this.notify('Eroare: ' + (m || 'ștergerea a eșuat.')); return;
+            }
+            this.notify('Repartizarea a fost eliminată.');
+            await this.asgReload(); this.loadDashboard();
         },
 
-        assignmentPayload() {
-            const f = this.assignmentForm;
-            return {
-                professorProfileId: f.professorProfileId,
-                subjectId: f.subjectId,
-                groupId: f.groupId,
-                subgroupId: f.subgroupId || null,
-                languageId: f.languageId,
-                activityType: ActivityTypeMap[f.activityType] ?? 0,
-                hours: parseInt(f.hours),
-                semester: parseInt(f.semester),
-                academicYear: (f.academicYear || '').trim()
-            };
+        // ===== Repartizare: pe profesori =====
+        get asgProfList() {
+            const q = this.asg.profSearch.trim().toLowerCase(), f = this.asg.profFilter;
+            return this.professors.map(p => {
+                const l = this.asgLoadOf(p.id), year = l ? l.conventionalHoursYear : 0;
+                const max = l && l.maxHours ? l.maxHours : 0;
+                return { id: p.id, name: p.fullName, initials: this.asgInitials(p), role: this.asgRole(p),
+                    year: this.asgR1(year), max, pct: max ? Math.min(100, year / max * 100) : (year > 0 ? 100 : 0) };
+            }).filter(p => (!q || p.name.toLowerCase().includes(q)) && (f === 'all' || (f === 'with' ? p.year > 0 : p.year === 0)))
+              .sort((x, y) => (y.year > 0) - (x.year > 0) || x.name.localeCompare(y.name, 'ro'));
         },
-
-        // Verificare în timp real (nu salvează): reguli + normă anuală + disponibilitate
-        async runAssignCheck() {
-            const f = this.assignmentForm;
-            if (!f.professorProfileId || !f.subjectId || !f.groupId || !f.languageId || !(parseInt(f.hours) > 0)) { this.assignCheck = null; return; }
+        get asgProfCounts() {
+            const all = this.professors.length;
+            const w = this.professors.filter(p => { const l = this.asgLoadOf(p.id); return l && l.conventionalHoursYear > 0; }).length;
+            return { all, with: w, without: all - w };
+        },
+        get asgProf() { return this.professors.find(p => p.id === this.asg.profId) || null; },
+        get asgProfInfo() {
+            const p = this.asgProf; if (!p) return null;
+            const emps = (p.employments || []).filter(e => e.active);
+            const q = this.asg.quals[p.id];
+            return { initials: this.asgInitials(p), name: p.fullName, role: this.asgRole(p),
+                depts: [...new Set(emps.map(e => e.name))].join(', '), subjects: q ? q.subjectIds.length : 0, languages: q ? q.languageIds.length : 0 };
+        },
+        get asgGauge() {
+            const l = this.asgLoadOf(this.asg.profId);
+            const year = l ? this.asgR1(l.conventionalHoursYear) : 0;
+            if (!l || l.maxHours == null) return { configured: false, year };
+            const min = l.minHours, max = l.maxHours, base = l.baseNormHours;
+            const scale = Math.max(max * 1.1, l.conventionalHoursYear * 1.05);
+            const pc = v => Math.min(100, (v || 0) / scale * 100);
+            const status = l.status === 'Deficit' ? { t: `sub minim cu ${this.asgR1(min - l.conventionalHoursYear)} h`, c: 'bg-amber-100 text-amber-800' }
+                : l.status === 'Exceeded' ? { t: `peste maxim cu ${this.asgR1(l.conventionalHoursYear - max)} h`, c: 'bg-red-100 text-red-800' }
+                : { t: 'în normă', c: 'bg-emerald-100 text-emerald-800' };
+            return { configured: true, year, min, max, base, minPct: pc(min), basePct: pc(base), maxPct: pc(max), markPct: pc(l.conventionalHoursYear),
+                low: pc(min), ok: pc(max) - pc(min), high: 100 - pc(max), statusText: status.t, statusClass: status.c };
+        },
+        get asgProfItems() {
+            const id = this.asg.profId;
+            return this.asg.list.filter(x => x.professorProfileId === id)
+                .map(x => {
+                    const sub = this.subjects.find(s => s.id === x.subjectId), g = this.groups.find(y => y.id === x.groupId);
+                    return { ...x, subjectName: sub ? sub.name : '—', groupCode: g ? g.code : '—', typeLabel: this.asgTypeLabel(x.activityType),
+                        conv: this.asgR1(x.hours * this.asgCoef(x.activityType)) };
+                })
+                .sort((a, b) => a.semester - b.semester || a.subjectName.localeCompare(b.subjectName, 'ro') || a.groupCode.localeCompare(b.groupCode, 'ro', { numeric: true }));
+        },
+        get asgFormSubjects() {
+            const q = this.asg.quals[this.asg.profId]; if (!q) return [];
+            return this.subjects.filter(s => q.subjectIds.includes(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+        },
+        // nevoile din plan pentru profesorul ales, disciplina aleasă (și limbile lui)
+        _asgFormPool() {
+            const q = this.asg.quals[this.asg.profId], f = this.asg.form;
+            if (!q || !f.subjectId) return [];
+            return this.asg.needs.filter(n => n.subjectId === f.subjectId && q.languageIds.includes(n.languageId));
+        },
+        get asgFormGroups() {
+            const seen = new Set();
+            return this._asgFormPool().filter(n => !seen.has(n.groupId) && seen.add(n.groupId))
+                .map(n => ({ id: n.groupId, code: n.groupCode })).sort((a, b) => a.code.localeCompare(b.code, 'ro', { numeric: true }));
+        },
+        get asgFormNeed() {
+            const f = this.asg.form;
+            return this._asgFormPool().find(n => n.groupId === f.groupId && n.type === Number(f.type)) || null;
+        },
+        asgFormTypeOk(t) { return this._asgFormPool().some(n => n.groupId === this.asg.form.groupId && n.type === t); },
+        asgFormPick(field) {
+            const f = this.asg.form;
+            if (field === 'subject') { f.groupId = ''; f.type = 0; f.hours = ''; }
+            if (field === 'group') {
+                const mine = this._asgFormPool().filter(n => n.groupId === f.groupId);
+                const n = mine.find(x => x.remaining > 0) || mine[0];
+                if (n) { f.type = n.type; f.hours = n.remaining || n.required; }
+            }
+            if (field === 'type') { const n = this.asgFormNeed; if (n) f.hours = n.remaining || n.required; }
+            this.asg.error = ''; this.asgRunCheck();
+        },
+        _asgSugg() {
+            const id = this.asg.profId;
+            return this.asg.needs.filter(n => n.remaining > 0 && this.asgQualified(id, n.subjectId, n.languageId))
+                .sort((a, b) => a.groupCode.localeCompare(b.groupCode, 'ro', { numeric: true }) || a.subjectName.localeCompare(b.subjectName, 'ro'));
+        },
+        get asgSuggestions() { return this._asgSugg().slice(0, 12); },
+        get asgSuggestionTotal() { return this._asgSugg().length; },
+        asgFill(n) {
+            this.asg.form = { subjectId: n.subjectId, groupId: n.groupId, type: n.type, hours: n.remaining };
+            this.asg.error = ''; this.asgRunCheck();
+        },
+        async asgRunCheck() {
+            const a = this.asg, n = this.asgFormNeed, hours = parseInt(a.form.hours);
+            if (!a.profId || !n || !(hours > 0)) { a.check = null; return; }
             try {
                 const res = await fetch(`${API_BASE_URL}/teachingassignments/check`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(this.assignmentPayload())
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.asgPayload(a.profId, n, hours))
                 });
-                this.assignCheck = res.ok ? await res.json() : null;
-            } catch (e) { this.assignCheck = null; }
+                a.check = res.ok ? await res.json() : null;
+            } catch (e) { a.check = null; }
+        },
+        async asgAddForProf() {
+            const a = this.asg, n = this.asgFormNeed, hours = parseInt(a.form.hours);
+            if (!n) { a.error = 'Alege disciplina, grupa și tipul activității.'; return; }
+            if (!(hours > 0)) { a.error = 'Numărul de ore trebuie să fie pozitiv.'; return; }
+            a.busy = true; a.error = '';
+            try {
+                await this.asgPost(this.asgPayload(a.profId, n, hours));
+                this.notify(`Sarcina a fost adăugată: ${n.subjectName} · ${n.groupCode} · ${this.asgTypeLabel(n.type)}.`);
+                await this.asgReload(); this.loadDashboard();
+                const now = this.asgFormNeed;
+                a.form.hours = now && now.remaining > 0 ? now.remaining : '';
+                await this.asgRunCheck();
+            } catch (e) { a.error = e.message; } finally { a.busy = false; }
         },
 
         searchExistingPerson() {
@@ -1000,6 +1564,45 @@ document.addEventListener('alpine:init', () => {
             this.searchResults = [];
         },
 
+        // === PANOU LATERAL: deschidere / închidere / notificări ===
+        openDrawer(kind) {
+            this.closeDrawer();
+            if (kind === 'curriculumSubject' && this.curriculumSubjectForm.curriculumId === '' && this.activeCurriculumTabId) {
+                this.curriculumSubjectForm.curriculumId = this.activeCurriculumTabId;
+                this.curriculumSubjectForm.yearOfStudy = this.curYear;
+            }
+            if (kind === 'norm' || kind === 'coef') this.wl.error = '';
+            if (kind === 'room') this.tt.roomError = '';
+            this.drawer = kind;
+            this.$nextTick(() => {
+                const f = document.querySelector('[data-drawer="' + kind + '"] input:not([type=hidden]), [data-drawer="' + kind + '"] select');
+                if (f) f.focus();
+            });
+        },
+        closeDrawer() {
+            switch (this.drawer) {
+                case 'department': this.cancelDepartmentEdit(); break;
+                case 'studyProgram': this.cancelStudyProgramEdit(); break;
+                case 'person': this.cancelPersonEdit(); break;
+                case 'subject': this.cancelSubjectEdit(); break;
+                case 'curriculum': this.cancelCurriculumEdit(); break;
+                case 'group': this.cancelGroupEdit(); break;
+                case 'curriculumSubject':
+                    this.editingCurriculumSubjectId = null;
+                    this.curriculumSubjectForm = { curriculumId: '', subjectId: '', languageId: '', yearOfStudy: 1, semester: 1, lectureHours: 30, seminarHours: 15, labHours: 15 };
+                    break;
+            }
+            this.drawer = null;
+        },
+        notify(msg) {
+            const m = String(msg).match(/"error"\s*:\s*"([^"]+)"/i);
+            if (m) msg = 'Eroare: ' + m[1];
+            this.toastKind = /eroare|obligatori|selecta|complet|nu poate|nu pot/i.test(msg) ? 'error' : 'ok';
+            this.toastMsg = msg;
+            clearTimeout(this._toastTimer);
+            this._toastTimer = setTimeout(() => { this.toastMsg = ''; }, this.toastKind === 'error' ? 6000 : 3500);
+        },
+
         resetPersonForm() {
             this.selectedPerson = null;
             this.isExistingPerson = false;
@@ -1007,7 +1610,7 @@ document.addEventListener('alpine:init', () => {
             this.personForm = {
                 firstName: '', lastName: '', patronymic: '', email: '', phone: '',
                 academicTitle: '', academicDegree: '', departmentId: '',
-                employmentType: 'Titular', position: 'Lector', teachingLoad: 1.0
+                employmentType: 'Titular', position: 'Asistent universitar', teachingLoad: 1.0
             };
         }
     }));

@@ -185,16 +185,23 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         return null;
     }
 
+    private async Task<string?> ValidateCurriculumSubjectAsync(CurriculumSubjectDto dto)
+    {
+        if (!await context.Subjects.AnyAsync(s => s.Id == dto.SubjectId)) return "Disciplina nu există.";
+        if (!await context.Languages.AnyAsync(l => l.Id == dto.LanguageId)) return "Limba nu există.";
+        if (dto.YearOfStudy is < 1 or > 8) return "Anul de studiu trebuie să fie între 1 și 8.";
+        if (dto.Semester is < 1 or > 2) return "Semestrul trebuie să fie 1 sau 2.";
+        if (dto.LectureHours < 0 || dto.SeminarHours < 0 || dto.LabHours < 0) return "Orele nu pot fi negative.";
+        if (dto.LectureHours + dto.SeminarHours + dto.LabHours == 0) return "Cel puțin un tip de oră trebuie să fie mai mare ca 0.";
+        return null;
+    }
+
     [HttpPost("curriculums/{id:guid}/subjects")]
     public async Task<IActionResult> AddCurriculumSubject(Guid id, [FromBody] CurriculumSubjectDto dto)
     {
         if (!await context.Curriculums.AnyAsync(c => c.Id == id)) return NotFound(new { Error = "Curriculumul nu există." });
-        if (!await context.Subjects.AnyAsync(s => s.Id == dto.SubjectId)) return Bad("Disciplina nu există.");
-        if (!await context.Languages.AnyAsync(l => l.Id == dto.LanguageId)) return Bad("Limba nu există.");
-        if (dto.YearOfStudy is < 1 or > 8) return Bad("Anul de studiu trebuie să fie între 1 și 8.");
-        if (dto.Semester is < 1 or > 2) return Bad("Semestrul trebuie să fie 1 sau 2.");
-        if (dto.LectureHours < 0 || dto.SeminarHours < 0 || dto.LabHours < 0) return Bad("Orele nu pot fi negative.");
-        if (dto.LectureHours + dto.SeminarHours + dto.LabHours == 0) return Bad("Cel puțin un tip de oră trebuie să fie mai mare ca 0.");
+        var error = await ValidateCurriculumSubjectAsync(dto);
+        if (error is not null) return Bad(error);
         if (await context.CurriculumSubjects.AnyAsync(x => x.CurriculumId == id && x.SubjectId == dto.SubjectId && x.LanguageId == dto.LanguageId))
             return Conflict_("Disciplina cu această limbă există deja în curriculum.");
 
@@ -206,6 +213,41 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         context.CurriculumSubjects.Add(cs);
         await context.SaveChangesAsync();
         return Ok(new { cs.Id });
+    }
+
+    [HttpPut("curriculums/{id:guid}/subjects/{entryId:guid}")]
+    public async Task<IActionResult> UpdateCurriculumSubject(Guid id, Guid entryId, [FromBody] CurriculumSubjectDto dto)
+    {
+        var cs = await context.CurriculumSubjects.FirstOrDefaultAsync(x => x.Id == entryId && x.CurriculumId == id);
+        if (cs is null) return NotFound();
+        var error = await ValidateCurriculumSubjectAsync(dto);
+        if (error is not null) return Bad(error);
+        if (await context.CurriculumSubjects.AnyAsync(x => x.Id != entryId && x.CurriculumId == id && x.SubjectId == dto.SubjectId && x.LanguageId == dto.LanguageId))
+            return Conflict_("Disciplina cu această limbă există deja în curriculum.");
+        cs.SubjectId = dto.SubjectId; cs.LanguageId = dto.LanguageId; cs.YearOfStudy = dto.YearOfStudy; cs.Semester = dto.Semester;
+        cs.LectureHours = dto.LectureHours; cs.SeminarHours = dto.SeminarHours; cs.LabHours = dto.LabHours;
+        await context.SaveChangesAsync();
+        return Ok(new { cs.Id });
+    }
+
+    /// <summary>Copiază disciplinele unui curriculum într-unul gol (punct de plecare pentru programe asemănătoare).</summary>
+    [HttpPost("curriculums/{id:guid}/copy-from/{sourceId:guid}")]
+    public async Task<IActionResult> CopyCurriculumPlan(Guid id, Guid sourceId)
+    {
+        if (id == sourceId) return Bad("Alege un alt curriculum ca sursă.");
+        if (!await context.Curriculums.AnyAsync(c => c.Id == id)) return NotFound(new { Error = "Curriculumul nu există." });
+        if (await context.CurriculumSubjects.AnyAsync(x => x.CurriculumId == id))
+            return Conflict_("Curriculumul are deja discipline; copierea se face doar într-un plan gol.");
+        var source = await context.CurriculumSubjects.Where(x => x.CurriculumId == sourceId).ToListAsync();
+        if (source.Count == 0) return Bad("Curriculumul sursă nu are discipline.");
+        foreach (var x in source)
+            context.CurriculumSubjects.Add(new CurriculumSubject
+            {
+                CurriculumId = id, SubjectId = x.SubjectId, LanguageId = x.LanguageId, YearOfStudy = x.YearOfStudy,
+                Semester = x.Semester, LectureHours = x.LectureHours, SeminarHours = x.SeminarHours, LabHours = x.LabHours
+            });
+        await context.SaveChangesAsync();
+        return Ok(new { Copied = source.Count });
     }
 
     [HttpDelete("curriculums/{id:guid}/subjects/{entryId:guid}")]
@@ -274,6 +316,34 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         return Ok(new { g.Id, g.Code });
     }
 
+    // ===================== Repartizări (listă / ștergere) =====================
+    /// <summary>Repartizările unui an universitar (opțional un semestru), fără cele anulate sau arhivate.</summary>
+    [HttpGet("teachingassignments")]
+    public async Task<IActionResult> ListAssignments([FromQuery] string academicYear, [FromQuery] int? semester)
+    {
+        if (string.IsNullOrWhiteSpace(academicYear)) return Bad("Anul universitar este obligatoriu.");
+        var q = context.TeachingAssignments.Where(a => a.AcademicYear == academicYear
+            && a.Status != AssignmentStatus.Cancelled && a.Status != AssignmentStatus.Archived);
+        if (semester is 1 or 2) q = q.Where(a => a.Semester == semester);
+        return Ok(await q.Select(a => new
+        {
+            a.Id, a.ProfessorProfileId, a.SubjectId, a.GroupId, a.SubgroupId, a.LanguageId,
+            ActivityType = (int)a.ActivityType, a.Hours, a.Semester, a.AcademicYear
+        }).ToListAsync());
+    }
+
+    [HttpDelete("teachingassignments/{id:guid}")]
+    public async Task<IActionResult> DeleteAssignment(Guid id)
+    {
+        var a = await context.TeachingAssignments.FindAsync(id);
+        if (a is null) return NotFound(new { Error = "Repartizarea nu a fost găsită." });
+        if (await context.Set<TimetableEntry>().AnyAsync(e => e.TeachingAssignmentId == id))
+            return Conflict_("Repartizarea este deja plasată în orar. Șterge mai întâi orele din orar.");
+        context.TeachingAssignments.Remove(a);
+        await context.SaveChangesAsync();
+        return NoContent();
+    }
+
     // ===================== Calificări =====================
     [HttpGet("professors/{professorId:guid}/qualifications")]
     public async Task<IActionResult> GetQualifications(Guid professorId)
@@ -282,6 +352,23 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         return Ok(new QualificationsDto(
             await context.Set<ProfessorSubject>().Where(x => x.ProfessorProfileId == professorId).Select(x => x.SubjectId).ToListAsync(),
             await context.Set<ProfessorLanguage>().Where(x => x.ProfessorProfileId == professorId).Select(x => x.LanguageId).ToListAsync()));
+    }
+
+    /// <summary>Calificările tuturor profesorilor dintr-o singură cerere (pentru ecranul de repartizare).</summary>
+    [HttpGet("qualifications")]
+    public async Task<IActionResult> AllQualifications()
+    {
+        var subjects = (await context.Set<ProfessorSubject>().Select(x => new { x.ProfessorProfileId, x.SubjectId }).ToListAsync())
+            .GroupBy(x => x.ProfessorProfileId).ToDictionary(g => g.Key, g => g.Select(x => x.SubjectId).ToList());
+        var languages = (await context.Set<ProfessorLanguage>().Select(x => new { x.ProfessorProfileId, x.LanguageId }).ToListAsync())
+            .GroupBy(x => x.ProfessorProfileId).ToDictionary(g => g.Key, g => g.Select(x => x.LanguageId).ToList());
+        var ids = await context.ProfessorProfiles.Select(p => p.Id).ToListAsync();
+        return Ok(ids.Select(id => new
+        {
+            ProfessorId = id,
+            SubjectIds = subjects.GetValueOrDefault(id) ?? [],
+            LanguageIds = languages.GetValueOrDefault(id) ?? []
+        }));
     }
 
     /// <summary>Înlocuiește calificările profesorului (disciplinele și limbile pe care le poate preda).</summary>

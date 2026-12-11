@@ -111,7 +111,21 @@ public class AcademicApiController : ControllerBase
                 FullName = $"{p.Person.LastName} {p.Person.FirstName}",
                 p.Person.Email,
                 p.Person.AcademicTitle,
-                Employments = p.Person.Employments.Select(e => new { e.Department.Name, e.EmploymentType, e.Position }),
+                p.Person.Patronymic,
+                FirstName = p.Person.FirstName,
+                LastName = p.Person.LastName,
+                p.Person.Phone,
+                p.Person.AcademicDegree,
+                Employments = p.Person.Employments.Select(e => new
+                {
+                    e.Department.Name,
+                    DepartmentId = e.DepartmentId,
+                    DepartmentCode = e.Department.Code,
+                    e.EmploymentType,
+                    e.Position,
+                    e.TeachingLoad,
+                    e.Active
+                }),
                 Languages = p.Languages.Select(l => l.Language.Code)
             })
             .ToListAsync();

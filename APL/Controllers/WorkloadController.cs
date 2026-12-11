@@ -62,6 +62,33 @@ public class WorkloadController(AppDbContext context, WorkloadService workload, 
         catch (KeyNotFoundException ex) { return NotFound(new { Error = ex.Message }); }
     }
 
+    /// <summary>Sarcina anuală a tuturor profesorilor + coeficienții anului, dintr-o singură cerere.</summary>
+    [HttpGet("workload-summary")]
+    public async Task<IActionResult> WorkloadSummary([FromQuery] string academicYear)
+    {
+        try { WorkloadService.AcademicYearRange(academicYear ?? ""); }
+        catch (ArgumentException ex) { return BadRequest(new { Error = ex.Message.Split(" (Parameter")[0] }); }
+        var model = await context.WorkloadModels.Include(m => m.Coefficients).FirstOrDefaultAsync(m => m.AcademicYear == academicYear);
+        var ids = await context.ProfessorProfiles.Select(p => p.Id).ToListAsync();
+        var rows = new List<object>();
+        foreach (var id in ids)
+        {
+            var r = await workload.CalculateAsync(id, academicYear!);
+            rows.Add(new
+            {
+                Id = id, r.ConventionalHoursSemester1, r.ConventionalHoursSemester2, r.ConventionalHoursYear,
+                r.BaseNormHours, r.MinHours, r.MaxHours, r.Status, r.AssignedPhysicalHours
+            });
+        }
+        return Ok(new
+        {
+            AcademicYear = academicYear,
+            ModelStatus = model?.Status.ToString(),
+            Coefficients = (model?.Coefficients ?? []).ToDictionary(c => ((int)c.ActivityType).ToString(), c => c.Coefficient),
+            Professors = rows
+        });
+    }
+
     [HttpGet("departments/{departmentId:guid}/workload")]
     public async Task<IActionResult> GetDepartmentWorkload(Guid departmentId, [FromQuery] string academicYear)
     {
