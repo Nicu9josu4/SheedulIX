@@ -156,6 +156,31 @@
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Durată (Ani)</span>
                                     <input type="number" x-model="studyProgramForm.durationYears" min="1" max="6" required class="w-full px-3 py-2 border rounded text-sm">
                                 </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Cod oficial (ex: 0612.1)</span>
+                                        <input type="text" x-model="studyProgramForm.officialCode" class="w-full px-3 py-2 border rounded text-sm">
+                                    </div>
+                                    <div>
+                                        <span class="block text-xs font-semibold text-slate-600 mb-1">Credite ECTS</span>
+                                        <input type="number" min="0" x-model="studyProgramForm.ects" class="w-full px-3 py-2 border rounded text-sm">
+                                    </div>
+                                </div>
+                                <div>
+                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Departament responsabil</span>
+                                    <select x-model="studyProgramForm.departmentId" class="w-full px-3 py-2 border rounded text-sm bg-white">
+                                        <option value="">— fără departament —</option>
+                                        <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' · ' + d.name"></option></template>
+                                    </select>
+                                </div>
+                                <div>
+                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Domeniul de formare profesională</span>
+                                    <input type="text" x-model="studyProgramForm.domain" class="w-full px-3 py-2 border rounded text-sm">
+                                </div>
+                                <div>
+                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Titlul obținut</span>
+                                    <input type="text" x-model="studyProgramForm.awardedTitle" class="w-full px-3 py-2 border rounded text-sm">
+                                </div>
                                 </div>
 <div class="drawer-foot">
 <button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
@@ -169,8 +194,10 @@
                                     <tr>
                                         <th class="p-3">Cod</th>
                                         <th class="p-3">Nume Program</th>
+                                        <th class="p-3">Cod oficial</th>
+                                        <th class="p-3">Departament</th>
                                         <th class="p-3">Nivel</th>
-                                        <th class="p-3">Durată</th>
+                                        <th class="p-3">Durată · ECTS</th>
                                         <th class="p-3 text-right">Acțiuni</th>
                                     </tr>
                                 </thead>
@@ -179,8 +206,10 @@
                                         <tr class="hover:bg-slate-50">
                                             <td class="p-3 font-semibold" x-text="sp.code"></td>
                                             <td class="p-3" x-text="sp.name"></td>
+                                            <td class="p-3 text-slate-600" x-text="sp.officialCode || '—'"></td>
+                                            <td class="p-3 text-slate-600" x-text="curProgramDeptCode(sp) || '—'"></td>
                                             <td class="p-3" x-text="sp.degreeLevel"></td>
-                                            <td class="p-3" x-text="sp.durationYears + ' Ani'"></td>
+                                            <td class="p-3" x-text="sp.durationYears + ' ani' + (sp.ects ? ' · ' + sp.ects + ' ECTS' : '')"></td>
                                             <td class="p-3 text-right">
                                                 <button type="button" @click="editStudyProgram(sp)" class="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold">
                                                     <i class="fa-solid fa-pen text-[11px]"></i>Editează
@@ -499,9 +528,26 @@
 </select>
 </div>
 <div>
-<span class="block text-xs font-semibold text-slate-600 mb-1">An Academic / Versiune</span>
-<input type="text" x-model="curriculumForm.version" placeholder="ex: 2026-2027" required class="w-full px-3 py-2 border rounded-lg text-sm">
+<span class="block text-xs font-semibold text-slate-600 mb-1">Versiunea planului</span>
+<input type="text" x-model="curriculumForm.version" placeholder="ex: Plan 2026 sau Plan 2021, mod. 2024" required class="w-full px-3 py-2 border rounded-lg text-sm">
 </div>
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">Forma de învățământ</span>
+<select x-model="curriculumForm.studyForm" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+<option value="0">Cu frecvență (zi)</option><option value="1">Cu frecvență redusă</option><option value="2">Dual</option>
+</select>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Anul aprobării</span><input type="number" x-model="curriculumForm.approvalYear" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Revizuit (ex: modificat 2024)</span><input type="text" x-model="curriculumForm.revision" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Admiși de la anul</span><input type="number" x-model="curriculumForm.appliesFromEntryYear" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+<div><span class="block text-xs font-semibold text-slate-600 mb-1">Admiși până în anul</span><input type="number" x-model="curriculumForm.appliesToEntryYear" placeholder="gol = fără limită" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+</div>
+<div>
+<span class="block text-xs font-semibold text-slate-600 mb-1">Link către planul de învățământ (PDF)</span>
+<input type="text" x-model="curriculumForm.sourceUrl" class="w-full px-3 py-2 border rounded-lg text-sm">
+</div>
+<label class="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" x-model="curriculumForm.isActive" class="rounded border-slate-300"> Versiune activă (în vigoare)</label>
 </div>
 <div class="drawer-foot">
 <button type="button" @click="closeDrawer()" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium hover:bg-slate-50">Renunță</button>
@@ -603,21 +649,29 @@
                                 <div class="min-w-0">
                                     <h2 class="text-xl font-bold text-slate-900" x-text="curSelProgram ? curSelProgram.name : ''"></h2>
                                     <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
-                                        <span x-text="curSelProgram ? curSelProgram.degreeLevel + ' · ' + curSelProgram.durationYears + ' ani' : ''"></span>
+                                        <span x-text="curSelProgram ? curSelProgram.degreeLevel + ' · ' + curSelProgram.durationYears + ' ani' + (curSelProgram.ects ? ' · ' + curSelProgram.ects + ' ECTS' : '') + (curSelProgram.officialCode ? ' · cod ' + curSelProgram.officialCode : '') + (curProgramDeptCode(curSelProgram) ? ' · ' + curProgramDeptCode(curSelProgram) : '') : ''"></span>
                                         <span aria-hidden="true">·</span>
                                         <template x-if="curVersions.length > 1">
                                             <label class="flex items-center gap-1.5">Versiunea
                                                 <select :value="activeCurriculumTabId" @change="selectCurVersion($event.target.value)" class="border border-slate-300 rounded-lg px-2 py-1 text-sm font-semibold text-slate-900 bg-white">
-                                                    <template x-for="v in curVersions" :key="v.id"><option :value="v.id" :selected="v.id === activeCurriculumTabId" x-text="v.version"></option></template>
+                                                    <template x-for="v in curVersions" :key="v.id"><option :value="v.id" :selected="v.id === activeCurriculumTabId" x-text="curVersionLabel(v) + ((v.subjects || []).length ? '' : ' (fără discipline)')"></option></template>
                                                 </select>
                                             </label>
                                         </template>
-                                        <template x-if="curVersions.length === 1"><span>Versiunea <strong class="text-slate-900" x-text="curVersions[0].version"></strong></span></template>
+                                        <template x-if="curVersions.length === 1"><span>Versiunea <strong class="text-slate-900" x-text="curVersionLabel(curVersions[0])"></strong></span></template>
                                         <template x-if="curVersions.length === 0"><span>fără versiune de curriculum</span></template>
                                         <span aria-hidden="true">·</span>
                                         <span x-text="curGroupsCount + ' grupe'"></span>
-                                        <template x-if="curHasPlan"><span class="contents"><span aria-hidden="true">·</span><span x-text="curSubjects.length + ' discipline · ' + curTotalHours + ' h'"></span></span></template>
+                                        <template x-if="curHasPlan"><span class="contents"><span aria-hidden="true">·</span><span x-text="curSubjects.length + ' discipline' + (curLangEff ? ' ' + curLangEff.code : '') + ' · ' + curTotalHours + ' h'"></span></span></template>
                                     </div>
+                                    <template x-if="curActive">
+                                        <p class="mt-1.5 text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
+                                            <span x-show="curAppliesText(curActive)" x-text="'Se aplică pentru ' + curAppliesText(curActive)"></span>
+                                            <span x-show="!curActive.isActive" class="text-amber-700 font-semibold">Versiune inactivă (istoric)</span>
+                                            <span x-show="!curHasPlan" class="text-amber-700 font-semibold">Disciplinele acestui plan nu au fost încă introduse</span>
+                                            <a x-show="curActive.sourceUrl" :href="curActive.sourceUrl" target="_blank" rel="noopener" class="text-indigo-700 underline">Planul de învățământ (PDF)</a>
+                                        </p>
+                                    </template>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
                                     <button type="button" @click="newCurriculumVersion()" x-show="curVersions.length" class="inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 rounded-lg px-4 py-2.5 text-sm font-semibold"><i class="fa-solid fa-code-branch text-xs"></i>Versiune nouă</button>
@@ -630,6 +684,22 @@
                             <!-- Planul are discipline: ani și semestre -->
                             <template x-if="curHasPlan">
                                 <div class="space-y-4">
+                                    <div role="tablist" aria-label="Limba planului" class="flex flex-wrap items-center gap-2">
+                                        <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Limba planului</span>
+                                        <div class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
+                                            <template x-for="l in curLangs" :key="l.id">
+                                                <button type="button" role="tab" :aria-selected="curLangEff && curLangEff.id === l.id" @click="curLang = l.id; curYear = 1"
+                                                        :class="curLangEff && curLangEff.id === l.id ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+                                                        class="px-3 py-1.5 rounded-md text-sm font-semibold">
+                                                    <span x-text="l.code"></span> <span class="text-xs font-medium opacity-80" x-text="l.n"></span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                        <span class="text-xs text-slate-500">Grupele cu limba de predare aleasă urmează acest plan.</span>
+                                        <template x-if="curLangCopySource">
+                                            <button type="button" @click="curCopyLang()" class="text-xs font-semibold text-indigo-700 underline">Copiază planul din <span x-text="curLangCopySource.code"></span></button>
+                                        </template>
+                                    </div>
                                     <div role="tablist" aria-label="Anul de studiu" class="flex flex-wrap gap-1 border-b border-slate-200">
                                         <template x-for="y in curYearTabs" :key="y.year">
                                             <button type="button" role="tab" :aria-selected="curYear === y.year" @click="curYear = y.year"
@@ -654,7 +724,6 @@
                                                         <span class="leading-snug">
                                                             <span x-text="r.subjectName"></span>
                                                             <span x-show="r.total === 0" class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">fără ore</span>
-                                                            <span x-show="r.languageCode && r.languageCode !== 'RO'" class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold" x-text="r.languageCode"></span>
                                                         </span>
                                                         <span class="text-right text-slate-700" x-text="r.lectureHours"></span>
                                                         <span class="text-right text-slate-700" x-text="r.seminarHours"></span>
@@ -735,7 +804,7 @@
                                     <select x-model="groupForm.curriculumId" required class="w-full px-3 py-2 border rounded text-sm bg-white">
                                         <option value="">-- Curriculum --</option>
                                         <template x-for="c in filteredCurriculums" :key="c.id">
-                                            <option :value="c.id" x-text="'Versiunea ' + c.version"></option>
+                                            <option :value="c.id" x-text="curVersionLabel(c) + (c.appliesFromEntryYear ? ' · ' + curAppliesText(c) : '')"></option>
                                         </template>
                                     </select>
                                 </div>

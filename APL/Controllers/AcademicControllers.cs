@@ -232,14 +232,15 @@ public class AcademicApiController : ControllerBase
     }
 
     [HttpGet("curriculums")]
-    public async Task<IActionResult> GetCurriculums()
+    public async Task<IActionResult> GetCurriculums([FromQuery] bool includeInactive = false)
     {
         // cu disciplinele fiecărui curriculum, cum le așteaptă ecranul „Curriculum”
-        return Ok(await _context.Curriculums.Where(c => c.IsActive)
+        return Ok(await _context.Curriculums.Where(c => includeInactive || c.IsActive)
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new
             {
                 c.Id, c.StudyProgramId, c.Version, c.IsActive, c.CreatedAt,
+                StudyForm = (int)c.StudyForm, c.ApprovalYear, c.Revision, c.AppliesFromEntryYear, c.AppliesToEntryYear, c.SourceUrl,
                 Subjects = c.Subjects
                     .OrderBy(cs => cs.YearOfStudy).ThenBy(cs => cs.Semester).ThenBy(cs => cs.Subject.Name)
                     .Select(cs => new

@@ -79,7 +79,7 @@ const ApiService = {
 
     // === CURRICULUM ===
     async getCurriculums() {
-        const res = await fetch(`${API_BASE_URL}/curriculums`);
+        const res = await fetch(`${API_BASE_URL}/curriculums?includeInactive=true`);
         return await res.json();
     },
     async createCurriculum(data) {
@@ -223,7 +223,7 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('academicApp', () => ({
         currentTab: 'dashboard',
         activeCurriculumTabId: null,
-        curProgramId: null, curSearch: '', curFilter: 0, curYear: 1, editingCurriculumSubjectId: null, copySourceId: '',
+        curProgramId: null, curSearch: '', curFilter: 0, curYear: 1, curLang: '', editingCurriculumSubjectId: null, copySourceId: '',
 
         tabTitles: {
             'dashboard': 'Dashboard General',
@@ -315,7 +315,7 @@ document.addEventListener('alpine:init', () => {
         isExistingPerson: false,
 
         departmentForm: { code: '', name: '', description: '' },
-        studyProgramForm: { code: '', name: '', degreeLevel: 'Licență', durationYears: 3 },
+        studyProgramForm: { code: '', name: '', degreeLevel: 'Licență', durationYears: 3, departmentId: '', officialCode: '', ects: 0, domain: '', awardedTitle: '' },
 
         personForm: {
             firstName: '', lastName: '', patronymic: '', email: '', phone: '',
@@ -328,8 +328,9 @@ document.addEventListener('alpine:init', () => {
 
         curriculumForm: {
             studyProgramId: '',
-            version: '2026-2027',
-            isActive: true
+            version: 'Plan 2026',
+            isActive: true,
+            studyForm: 0, approvalYear: '', revision: '', appliesFromEntryYear: '', appliesToEntryYear: '', sourceUrl: ''
         },
 
         curriculumSubjectForm: {
@@ -851,7 +852,22 @@ document.addEventListener('alpine:init', () => {
 
         // === CURRICULUM: program → versiune → an → semestru ===
         curVersionsOf(programId) {
-            return this.curriculums.filter(c => c.studyProgramId === programId).sort((a, b) => String(b.version).localeCompare(String(a.version)));
+            return this.curriculums.filter(c => c.studyProgramId === programId).sort((a, b) =>
+                (b.isActive - a.isActive) || ((b.approvalYear || 0) - (a.approvalYear || 0)) ||
+                String(b.revision || '').localeCompare(String(a.revision || '')) || ((a.studyForm || 0) - (b.studyForm || 0)));
+        },
+        studyFormName(f) { return ['zi', 'frecvență redusă', 'dual'][f || 0] || 'zi'; },
+        curVersionLabel(c) {
+            return c.version + ' · ' + this.studyFormName(c.studyForm) + (c.isActive ? '' : ' · inactiv');
+        },
+        curAppliesText(c) {
+            if (!c || !c.appliesFromEntryYear) return '';
+            const a = c.appliesFromEntryYear, b = c.appliesToEntryYear;
+            return !b ? 'admiși din ' + a : (a === b ? 'admiși în ' + a : 'admiși ' + a + '–' + b);
+        },
+        curProgramDeptCode(sp) {
+            const d = this.departments.find(x => x.id === (sp && sp.departmentId));
+            return d ? d.code : '';
         },
         curProgramGroups(programId) {
             const ids = this.curriculums.filter(c => c.studyProgramId === programId).map(c => c.id);
@@ -859,8 +875,8 @@ document.addEventListener('alpine:init', () => {
         },
         get curAllPrograms() {
             return this.studyPrograms.map(sp => {
-                const latest = this.curVersionsOf(sp.id)[0];
-                const n = latest ? (latest.subjects || []).length : 0;
+                const vs = this.curVersionsOf(sp.id);
+                const n = Math.max(0, ...vs.map(v => new Set((v.subjects || []).map(s => s.subjectId)).size));
                 return { id: sp.id, code: sp.code, name: sp.name, level: sp.degreeLevel, groups: this.curProgramGroups(sp.id), n, hasPlan: n > 0 };
             });
         },
@@ -882,8 +898,36 @@ document.addEventListener('alpine:init', () => {
         get curSelProgram() { return this.studyPrograms.find(p => p.id === this.curProgramId) || null; },
         get curVersions() { return this.curProgramId ? this.curVersionsOf(this.curProgramId) : []; },
         get curActive() { return this.curriculums.find(c => c.id === this.activeCurriculumTabId) || null; },
-        get curSubjects() { return this.curActive ? (this.curActive.subjects || []) : []; },
-        get curHasPlan() { return this.curSubjects.length > 0; },
+        get curAllSubjects() { return this.curActive ? (this.curActive.subjects || []) : []; },
+        // limba planului: fiecare limbă are propriul set de discipline (grupele rusești urmează planul RU)
+        get curLangs() {
+            const order = ['RO', 'RU', 'EN', 'FR'];
+            return [...this.languages].sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code))
+                .map(l => ({ id: l.id, code: l.code, name: l.name, n: this.curAllSubjects.filter(s => s.languageId === l.id).length }));
+        },
+        get curLangEff() {
+            const ls = this.curLangs;
+            const chosen = ls.find(l => l.id === this.curLang);
+            if (chosen) return chosen;
+            return ls.find(l => l.n > 0) || ls[0] || null;
+        },
+        get curSubjects() { const l = this.curLangEff; return l ? this.curAllSubjects.filter(s => s.languageId === l.id) : this.curAllSubjects; },
+        get curHasPlan() { return this.curAllSubjects.length > 0; },
+        get curLangCopySource() { const l = this.curLangEff; return l && l.n === 0 ? this.curLangs.find(x => x.n > 0) || null : null; },
+        async curCopyLang() {
+            const from = this.curLangCopySource, to = this.curLangEff;
+            if (!from || !to || !this.activeCurriculumTabId) return;
+            const rows = this.curAllSubjects.filter(s => s.languageId === from.id);
+            try {
+                for (const s of rows) {
+                    await ApiService.addSubjectToCurriculum(this.activeCurriculumTabId, {
+                        subjectId: s.subjectId, languageId: to.id, yearOfStudy: s.yearOfStudy, semester: s.semester,
+                        lectureHours: s.lectureHours, seminarHours: s.seminarHours, labHours: s.labHours });
+                }
+                this.notify('Planul ' + from.code + ' a fost copiat în ' + to.code + ' (' + rows.length + ' discipline).');
+                await this.loadCurriculums();
+            } catch (err) { this.notify('Eroare: ' + err.message); }
+        },
         get curGroupsCount() { return this.curProgramId ? this.curProgramGroups(this.curProgramId) : 0; },
         get curTotalHours() { return this.curSubjects.reduce((a, s) => a + s.lectureHours + s.seminarHours + s.labHours, 0); },
         get curYearTabs() {
@@ -900,12 +944,12 @@ document.addEventListener('alpine:init', () => {
         get curCopySources() {
             return this.curriculums.filter(c => c.id !== this.activeCurriculumTabId && (c.subjects || []).length > 0).map(c => {
                 const sp = this.studyPrograms.find(p => p.id === c.studyProgramId);
-                return { id: c.id, label: (sp ? sp.code + ' · ' + sp.name : 'Program') + ' · ' + c.version + ' (' + c.subjects.length + ' discipline)' };
+                return { id: c.id, label: (sp ? sp.code + ' · ' + sp.name : 'Program') + ' · ' + this.curVersionLabel(c) + ' (' + c.subjects.length + ' discipline)' };
             });
         },
         curriculumLabel(c) {
             const sp = this.studyPrograms.find(p => p.id === c.studyProgramId);
-            return (sp ? sp.code + ' · ' + sp.name : 'Program') + ' · versiunea ' + c.version;
+            return (sp ? sp.code + ' · ' + sp.name : 'Program') + ' · ' + this.curVersionLabel(c);
         },
         initCurriculumSelection() {
             if (this.curProgramId || this.studyPrograms.length === 0) return;
@@ -914,7 +958,8 @@ document.addEventListener('alpine:init', () => {
         },
         selectCurProgram(id) {
             this.curProgramId = id;
-            const latest = this.curVersionsOf(id)[0];
+            const vs = this.curVersionsOf(id);
+            const latest = vs.find(v => (v.subjects || []).length) || vs[0];
             this.activeCurriculumTabId = latest ? latest.id : null;
             this.curYear = 1;
             this.copySourceId = '';
@@ -926,7 +971,7 @@ document.addEventListener('alpine:init', () => {
         },
         editCurrentCurriculum() {
             const c = this.curActive;
-            if (c) this.editCurriculum({ id: c.id, studyProgramId: c.studyProgramId, version: c.version, isActive: c.isActive });
+            if (c) this.editCurriculum(c);
         },
         editCurriculumSubject(cs) {
             this.editingCurriculumSubjectId = cs.id;
@@ -956,8 +1001,9 @@ document.addEventListener('alpine:init', () => {
         },
 
         get filteredCurriculums() {
-            if (!this.groupForm.studyProgramId) return this.curriculums;
-            return this.curriculums.filter(c => c.studyProgramId === this.groupForm.studyProgramId);
+            const keep = c => c.isActive || c.id === this.groupForm.curriculumId;
+            if (!this.groupForm.studyProgramId) return this.curriculums.filter(keep);
+            return this.curriculums.filter(c => c.studyProgramId === this.groupForm.studyProgramId && keep(c));
         },
 
         // === PROGRAME DE STUDII (CREATE / EDIT) ===
@@ -965,13 +1011,13 @@ document.addEventListener('alpine:init', () => {
             this.isEditingStudyProgram = true;
             this.drawer = 'studyProgram';
             this.editingStudyProgramId = sp.id;
-            this.studyProgramForm = { code: sp.code, name: sp.name, degreeLevel: sp.degreeLevel, durationYears: sp.durationYears };
+            this.studyProgramForm = { code: sp.code, name: sp.name, degreeLevel: sp.degreeLevel, durationYears: sp.durationYears, departmentId: sp.departmentId || '', officialCode: sp.officialCode || '', ects: sp.ects || 0, domain: sp.domain || '', awardedTitle: sp.awardedTitle || '' };
         },
         cancelStudyProgramEdit() {
             this.isEditingStudyProgram = false;
             this.drawer = null;
             this.editingStudyProgramId = null;
-            this.studyProgramForm = { code: '', name: '', degreeLevel: 'Licență', durationYears: 3 };
+            this.studyProgramForm = { code: '', name: '', degreeLevel: 'Licență', durationYears: 3, departmentId: '', officialCode: '', ects: 0, domain: '', awardedTitle: '' };
         },
         async submitStudyProgram() {
             try {
@@ -980,7 +1026,9 @@ document.addEventListener('alpine:init', () => {
                 }
                 const payload = {
                     ...this.studyProgramForm,
-                    durationYears: parseInt(this.studyProgramForm.durationYears)
+                    durationYears: parseInt(this.studyProgramForm.durationYears),
+                    ects: parseInt(this.studyProgramForm.ects) || 0,
+                    departmentId: this.studyProgramForm.departmentId || null
                 };
                 if (this.isEditingStudyProgram) {
                     await ApiService.updateStudyProgram(this.editingStudyProgramId, payload);
@@ -1162,13 +1210,17 @@ document.addEventListener('alpine:init', () => {
             this.isEditingCurriculum = true;
             this.drawer = 'curriculum';
             this.editingCurriculumId = curr.id;
-            this.curriculumForm = { studyProgramId: curr.studyProgramId, version: curr.version, isActive: curr.isActive };
+            this.curriculumForm = {
+                studyProgramId: curr.studyProgramId, version: curr.version, isActive: curr.isActive, studyForm: curr.studyForm || 0,
+                approvalYear: curr.approvalYear || '', revision: curr.revision || '', appliesFromEntryYear: curr.appliesFromEntryYear || '',
+                appliesToEntryYear: curr.appliesToEntryYear || '', sourceUrl: curr.sourceUrl || ''
+            };
         },
         cancelCurriculumEdit() {
             this.isEditingCurriculum = false;
             this.drawer = null;
             this.editingCurriculumId = null;
-            this.curriculumForm = { studyProgramId: '', version: '2026-2027', isActive: true };
+            this.curriculumForm = { studyProgramId: '', version: 'Plan 2026', isActive: true, studyForm: 0, approvalYear: '', revision: '', appliesFromEntryYear: '', appliesToEntryYear: '', sourceUrl: '' };
         },
         async submitCurriculum() {
             let createdId = null, createdProgram = null;
@@ -1176,11 +1228,16 @@ document.addEventListener('alpine:init', () => {
                 if (!this.curriculumForm.studyProgramId || !this.curriculumForm.version) {
                     this.notify('Selectați programul de studii și versiunea.'); return;
                 }
+                const cf = this.curriculumForm;
+                const toInt = v => (v === '' || v === null || v === undefined) ? null : parseInt(v);
+                const payload = { ...cf, studyForm: parseInt(cf.studyForm) || 0, approvalYear: toInt(cf.approvalYear),
+                    appliesFromEntryYear: toInt(cf.appliesFromEntryYear), appliesToEntryYear: toInt(cf.appliesToEntryYear),
+                    revision: cf.revision || '', sourceUrl: cf.sourceUrl || '' };
                 if (this.isEditingCurriculum) {
-                    await ApiService.updateCurriculum(this.editingCurriculumId, this.curriculumForm);
+                    await ApiService.updateCurriculum(this.editingCurriculumId, payload);
                     this.notify('Curriculum actualizat!');
                 } else {
-                    const created = await ApiService.createCurriculum(this.curriculumForm);
+                    const created = await ApiService.createCurriculum(payload);
                     this.notify('Curriculum adăugat!');
                     createdId = created.id; createdProgram = this.curriculumForm.studyProgramId;
                 }
@@ -1591,6 +1648,7 @@ document.addEventListener('alpine:init', () => {
                 this.curriculumSubjectForm.curriculumId = this.activeCurriculumTabId;
                 this.curriculumSubjectForm.yearOfStudy = this.curYear;
             }
+            if (kind === 'curriculumSubject' && !this.editingCurriculumSubjectId && this.curLangEff) this.curriculumSubjectForm.languageId = this.curLangEff.id;
             if (kind === 'norm' || kind === 'coef') this.wl.error = '';
             if (kind === 'room') this.tt.roomError = '';
             this.drawer = kind;

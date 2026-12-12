@@ -207,11 +207,29 @@ namespace AcademicManagement.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("AppliesFromEntryYear")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AppliesToEntryYear")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ApprovalYear")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("Revision")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SourceUrl")
+                        .HasColumnType("text");
+
+                    b.Property<int>("StudyForm")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("StudyProgramId")
                         .HasColumnType("uuid");
@@ -686,6 +704,10 @@ namespace AcademicManagement.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AwardedTitle")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("text");
@@ -694,14 +716,30 @@ namespace AcademicManagement.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Domain")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("DurationYears")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Ects")
                         .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("OfficialCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
 
                     b.ToTable("StudyPrograms", (string)null);
                 });
@@ -1263,6 +1301,15 @@ namespace AcademicManagement.Migrations
                         .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Department");
+                });
+
+            modelBuilder.Entity("AcademicManagement.Domain.StudyProgram", b =>
+                {
+                    b.HasOne("AcademicManagement.Domain.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId");
 
                     b.Navigation("Department");
                 });

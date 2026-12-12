@@ -59,6 +59,15 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
     }
 
     // ===================== Programe de studii =====================
+    private static void ApplyProgramMeta(StudyProgram p, ProgramDto dto)
+    {
+        p.DepartmentId = dto.DepartmentId;
+        if (dto.OfficialCode is not null) p.OfficialCode = dto.OfficialCode.Trim();
+        if (dto.Ects is { } e) p.Ects = e;
+        if (dto.Domain is not null) p.Domain = dto.Domain.Trim();
+        if (dto.AwardedTitle is not null) p.AwardedTitle = dto.AwardedTitle.Trim();
+    }
+
     [HttpPost("studyprograms")]
     public async Task<IActionResult> CreateProgram([FromBody] ProgramDto dto)
     {
@@ -66,6 +75,8 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         if (error is not null) return Bad(error);
         if (await context.StudyPrograms.AnyAsync(p => p.Code == code)) return Conflict_($"Există deja un program cu codul {code}.");
         var p = new StudyProgram { Code = code!, Name = name!, DegreeLevel = Clean(dto.DegreeLevel) ?? "Licență", DurationYears = dto.DurationYears };
+        if (dto.DepartmentId is { } did0 && !await context.Departments.AnyAsync(d => d.Id == did0)) return Bad("Departamentul ales nu există.");
+        ApplyProgramMeta(p, dto);
         context.StudyPrograms.Add(p);
         await context.SaveChangesAsync();
         return Ok(p);
@@ -80,6 +91,8 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         if (error is not null) return Bad(error);
         if (await context.StudyPrograms.AnyAsync(x => x.Id != id && x.Code == code)) return Conflict_($"Există deja un program cu codul {code}.");
         p.Code = code!; p.Name = name!; p.DegreeLevel = Clean(dto.DegreeLevel) ?? p.DegreeLevel; p.DurationYears = dto.DurationYears;
+        if (dto.DepartmentId is { } did1 && !await context.Departments.AnyAsync(d => d.Id == did1)) return Bad("Departamentul ales nu există.");
+        ApplyProgramMeta(p, dto);
         await context.SaveChangesAsync();
         return Ok(p);
     }
@@ -134,18 +147,36 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
     }
 
     // ===================== Curriculumuri =====================
+    private static void ApplyCurriculumMeta(Curriculum c, CurriculumDto dto)
+    {
+        if (dto.StudyForm is { } f) c.StudyForm = f;
+        c.ApprovalYear = dto.ApprovalYear ?? c.ApprovalYear;
+        c.Revision = dto.Revision is null ? c.Revision : (string.IsNullOrWhiteSpace(dto.Revision) ? null : dto.Revision.Trim());
+        c.AppliesFromEntryYear = dto.AppliesFromEntryYear ?? c.AppliesFromEntryYear;
+        c.AppliesToEntryYear = dto.AppliesToEntryYear ?? c.AppliesToEntryYear;
+        c.SourceUrl = dto.SourceUrl is null ? c.SourceUrl : (string.IsNullOrWhiteSpace(dto.SourceUrl) ? null : dto.SourceUrl.Trim());
+    }
+
+    private static object CurriculumView(Curriculum c) => new
+    {
+        c.Id, c.StudyProgramId, c.Version, c.IsActive, c.CreatedAt, StudyForm = (int)c.StudyForm, c.ApprovalYear, c.Revision,
+        c.AppliesFromEntryYear, c.AppliesToEntryYear, c.SourceUrl
+    };
+
     [HttpPost("curriculums")]
     public async Task<IActionResult> CreateCurriculum([FromBody] CurriculumDto dto)
     {
         var version = Clean(dto.Version);
         var error = await ValidateCurriculumAsync(dto, version, null);
         if (error is not null) return Bad(error);
-        if (await context.Curriculums.AnyAsync(c => c.StudyProgramId == dto.StudyProgramId && c.Version == version))
-            return Conflict_($"Programul are deja un curriculum cu versiunea {version}.");
+        var form = dto.StudyForm ?? StudyForm.FullTime;
+        if (await context.Curriculums.AnyAsync(c => c.StudyProgramId == dto.StudyProgramId && c.Version == version && c.StudyForm == form))
+            return Conflict_($"Programul are deja un curriculum cu versiunea {version} pentru această formă de învățământ.");
         var c = new Curriculum { StudyProgramId = dto.StudyProgramId, Version = version!, IsActive = dto.IsActive ?? true, CreatedAt = DateTime.UtcNow };
+        ApplyCurriculumMeta(c, dto);
         context.Curriculums.Add(c);
         await context.SaveChangesAsync();
-        return Ok(new { c.Id, c.StudyProgramId, c.Version, c.IsActive, c.CreatedAt });
+        return Ok(CurriculumView(c));
     }
 
     [HttpPut("curriculums/{id:guid}")]
@@ -156,13 +187,15 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         var version = Clean(dto.Version);
         var error = await ValidateCurriculumAsync(dto, version, id);
         if (error is not null) return Bad(error);
-        if (await context.Curriculums.AnyAsync(x => x.Id != id && x.StudyProgramId == dto.StudyProgramId && x.Version == version))
-            return Conflict_($"Programul are deja un curriculum cu versiunea {version}.");
+        var newForm = dto.StudyForm ?? c.StudyForm;
+        if (await context.Curriculums.AnyAsync(x => x.Id != id && x.StudyProgramId == dto.StudyProgramId && x.Version == version && x.StudyForm == newForm))
+            return Conflict_($"Programul are deja un curriculum cu versiunea {version} pentru această formă de învățământ.");
         if (c.StudyProgramId != dto.StudyProgramId && await context.Groups.AnyAsync(g => g.CurriculumId == id))
             return Conflict_("Curriculumul are grupe asociate: nu îi poți schimba programul.");
         c.StudyProgramId = dto.StudyProgramId; c.Version = version!; c.IsActive = dto.IsActive ?? c.IsActive;
+        ApplyCurriculumMeta(c, dto);
         await context.SaveChangesAsync();
-        return Ok(new { c.Id, c.StudyProgramId, c.Version, c.IsActive, c.CreatedAt });
+        return Ok(CurriculumView(c));
     }
 
     [HttpDelete("curriculums/{id:guid}")]
@@ -398,9 +431,11 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
 
 public record LanguageDto(string Code, string Name);
 public record DepartmentDto(string Code, string Name, string? Description);
-public record ProgramDto(string Code, string Name, string? DegreeLevel, int DurationYears);
+public record ProgramDto(string Code, string Name, string? DegreeLevel, int DurationYears, Guid? DepartmentId = null,
+    string? OfficialCode = null, int? Ects = null, string? Domain = null, string? AwardedTitle = null);
 public record SubjectDto(string Code, string Name, string? Description, int Credits, int TotalHours, Guid? DepartmentId);
-public record CurriculumDto(Guid StudyProgramId, string Version, bool? IsActive);
+public record CurriculumDto(Guid StudyProgramId, string Version, bool? IsActive, StudyForm? StudyForm = null, int? ApprovalYear = null,
+    string? Revision = null, int? AppliesFromEntryYear = null, int? AppliesToEntryYear = null, string? SourceUrl = null);
 public record CurriculumSubjectDto(Guid SubjectId, Guid LanguageId, int YearOfStudy, int Semester, int LectureHours, int SeminarHours, int LabHours);
 public record PersonUpdateDto(string FirstName, string LastName, string? Patronymic, string? Email, string? Phone,
     string? AcademicTitle, string? AcademicDegree, Guid? DepartmentId, EmploymentType? EmploymentType, string? Position, decimal? TeachingLoad);

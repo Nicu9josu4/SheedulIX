@@ -5,6 +5,7 @@ namespace AcademicManagement.Domain;
 
 public enum EmploymentType { Head, InternalMultiJob, ExternalMultiJob }
 public enum ActivityType { Lecture, Seminar, Laboratory }
+public enum StudyForm { FullTime, PartTime, Dual }
 public enum AssignmentStatus { Draft, Assigned, Approved, Cancelled, Archived }
 
 public class Person
@@ -109,6 +110,15 @@ public class StudyProgram
     public string DegreeLevel { get; set; } = string.Empty;
     public int DurationYears { get; set; }
 
+    /// <summary>Departamentul responsabil de program.</summary>
+    public Guid? DepartmentId { get; set; }
+    public Department? Department { get; set; }
+    /// <summary>Codul oficial (ex. 0612.1) și detalii din planul de învățământ.</summary>
+    public string OfficialCode { get; set; } = string.Empty;
+    public int Ects { get; set; }
+    public string Domain { get; set; } = string.Empty;
+    public string AwardedTitle { get; set; } = string.Empty;
+
     public ICollection<Curriculum> Curriculums { get; set; } = new List<Curriculum>();
     public ICollection<Group> Groups { get; set; } = new List<Group>();
 }
@@ -121,6 +131,16 @@ public class Curriculum
     public string Version { get; set; } = string.Empty; // e.g., "2026-2027" (anul de intrare = primul an)
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Forma de învățământ a planului (zi, frecvență redusă, dual).</summary>
+    public StudyForm StudyForm { get; set; } = StudyForm.FullTime;
+    public int? ApprovalYear { get; set; }
+    /// <summary>Ex. „modificat 2024”; gol pentru planul aprobat inițial.</summary>
+    public string? Revision { get; set; }
+    /// <summary>Anii de admitere (inclusiv) pentru care se aplică planul.</summary>
+    public int? AppliesFromEntryYear { get; set; }
+    public int? AppliesToEntryYear { get; set; }
+    public string? SourceUrl { get; set; }
 
     public ICollection<CurriculumSubject> Subjects { get; set; } = new List<CurriculumSubject>();
 }
