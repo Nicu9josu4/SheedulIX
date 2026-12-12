@@ -114,6 +114,8 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         if (code is null || name is null) return Bad("Codul și numele disciplinei sunt obligatorii.");
         if (dto.Credits < 0 || dto.TotalHours < 0) return Bad("Creditele și orele nu pot fi negative.");
         s.Code = code; s.Name = name; s.Description = Clean(dto.Description) ?? ""; s.Credits = dto.Credits; s.TotalHours = dto.TotalHours;
+        if (dto.DepartmentId is { } did && !await context.Departments.AnyAsync(d => d.Id == did)) return Bad("Departamentul ales nu există.");
+        s.DepartmentId = dto.DepartmentId;
         await context.SaveChangesAsync();
         return Ok(s);
     }
@@ -302,6 +304,7 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
         var curriculum = await context.Curriculums.FirstOrDefaultAsync(c => c.Id == dto.CurriculumId && c.StudyProgramId == dto.StudyProgramId);
         if (curriculum is null) return Bad("Curriculumul trebuie să aparțină programului ales.");
         if (!await context.Languages.AnyAsync(l => l.Id == dto.LanguageId)) return Bad("Limba nu există.");
+        if (dto.DepartmentId is { } did && !await context.Departments.AnyAsync(d => d.Id == did)) return Bad("Departamentul ales nu există.");
 
         // subgrupele depind de numărul de studenți (> 26); nu le recreăm dacă au repartizări
         bool subgroupsChange = (g.StudentCount > 26) != (dto.StudentCount > 26) || (dto.StudentCount > 26 && g.StudentCount != dto.StudentCount);
@@ -310,7 +313,7 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
             return Conflict_("Grupa are repartizări pe subgrupe: numărul de studenți nu poate schimba subgrupele.");
 
         g.Code = code; g.StudyProgramId = dto.StudyProgramId; g.CurriculumId = dto.CurriculumId; g.LanguageId = dto.LanguageId;
-        g.YearOfStudy = dto.YearOfStudy; g.StudentCount = dto.StudentCount;
+        g.YearOfStudy = dto.YearOfStudy; g.StudentCount = dto.StudentCount; g.DepartmentId = dto.DepartmentId;
         await context.SaveChangesAsync();
         if (subgroupsChange) await academic.SynchronizeSubgroupsAsync(id);
         return Ok(new { g.Id, g.Code });
@@ -396,10 +399,10 @@ public class CatalogController(AppDbContext context, AcademicService academic) :
 public record LanguageDto(string Code, string Name);
 public record DepartmentDto(string Code, string Name, string? Description);
 public record ProgramDto(string Code, string Name, string? DegreeLevel, int DurationYears);
-public record SubjectDto(string Code, string Name, string? Description, int Credits, int TotalHours);
+public record SubjectDto(string Code, string Name, string? Description, int Credits, int TotalHours, Guid? DepartmentId);
 public record CurriculumDto(Guid StudyProgramId, string Version, bool? IsActive);
 public record CurriculumSubjectDto(Guid SubjectId, Guid LanguageId, int YearOfStudy, int Semester, int LectureHours, int SeminarHours, int LabHours);
 public record PersonUpdateDto(string FirstName, string LastName, string? Patronymic, string? Email, string? Phone,
     string? AcademicTitle, string? AcademicDegree, Guid? DepartmentId, EmploymentType? EmploymentType, string? Position, decimal? TeachingLoad);
-public record GroupDto(string Code, Guid StudyProgramId, Guid CurriculumId, Guid LanguageId, int YearOfStudy, int StudentCount);
+public record GroupDto(string Code, Guid StudyProgramId, Guid CurriculumId, Guid LanguageId, int YearOfStudy, int StudentCount, Guid? DepartmentId);
 public record QualificationsDto(List<Guid> SubjectIds, List<Guid> LanguageIds);

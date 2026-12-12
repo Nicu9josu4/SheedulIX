@@ -431,6 +431,9 @@ namespace AcademicManagement.Migrations
                     b.Property<Guid>("CurriculumId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
                     b.Property<int?>("EntryYear")
                         .HasColumnType("integer");
 
@@ -449,6 +452,8 @@ namespace AcademicManagement.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CurriculumId");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("LanguageId");
 
@@ -740,6 +745,9 @@ namespace AcademicManagement.Migrations
                     b.Property<int>("Credits")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -752,6 +760,8 @@ namespace AcademicManagement.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
 
                     b.ToTable("Subjects", (string)null);
                 });
@@ -1161,6 +1171,10 @@ namespace AcademicManagement.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AcademicManagement.Domain.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId");
+
                     b.HasOne("AcademicManagement.Domain.Language", "Language")
                         .WithMany()
                         .HasForeignKey("LanguageId")
@@ -1174,6 +1188,8 @@ namespace AcademicManagement.Migrations
                         .IsRequired();
 
                     b.Navigation("Curriculum");
+
+                    b.Navigation("Department");
 
                     b.Navigation("Language");
 
@@ -1260,6 +1276,15 @@ namespace AcademicManagement.Migrations
                         .IsRequired();
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("AcademicManagement.Domain.Subject", b =>
+                {
+                    b.HasOne("AcademicManagement.Domain.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId");
+
+                    b.Navigation("Department");
                 });
 
             modelBuilder.Entity("AcademicManagement.Domain.TeachingAssignment", b =>

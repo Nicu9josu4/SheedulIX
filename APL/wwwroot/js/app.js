@@ -281,7 +281,7 @@ document.addEventListener('alpine:init', () => {
             mode: (() => { try { return localStorage.getItem('qualMode') === 'subjects' ? 'subjects' : 'profs'; } catch (e) { return 'profs'; } })(),
             all: {}, loaded: false, state: '', error: '',
             profId: '', profSearch: '', profFilter: 'all', addSearch: '',
-            subjectId: '', subjSearch: '', subjFilter: 'all', profAddSearch: ''
+            subjectId: '', subjSearch: '', subjFilter: 'all', subjDept: '', profAddSearch: ''
         },
 
         // Model de calcul
@@ -323,7 +323,8 @@ document.addEventListener('alpine:init', () => {
             employmentType: 'Titular', position: 'Asistent universitar', teachingLoad: 1.0
         },
 
-        subjectForm: { code: '', name: '', credits: 5, totalHours: 120, description: '' },
+        subjectForm: { code: '', name: '', credits: 5, totalHours: 120, description: '', departmentId: '' },
+        subjectSearch: '', subjectDeptFilter: '', groupDeptFilter: '',
 
         curriculumForm: {
             studyProgramId: '',
@@ -348,7 +349,8 @@ document.addEventListener('alpine:init', () => {
             curriculumId: '',
             yearOfStudy: 1,
             languageId: '',
-            studentCount: 20
+            studentCount: 20,
+            departmentId: ''
         },
 
         // ===== Repartizare sarcină didactică: pe grupe / pe profesori =====
@@ -459,7 +461,11 @@ document.addEventListener('alpine:init', () => {
                 if (c.id === p.id || !(c.employments || []).some(e => e.active && depts.has(e.departmentId))) continue;
                 for (const sid of this.qualOf(c.id).subjectIds) if (!have.includes(sid)) freq.set(sid, (freq.get(sid) || 0) + 1);
             }
-            return [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => this.subjects.find(s => s.id === id)).filter(Boolean).slice(0, 6);
+            const own = this.subjects.filter(s => s.departmentId && depts.has(s.departmentId) && !have.includes(s.id));
+            const rest = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => this.subjects.find(s => s.id === id)).filter(Boolean);
+            const seen = new Set(), out = [];
+            for (const s of [...own, ...rest]) if (!seen.has(s.id)) { seen.add(s.id); out.push(s); }
+            return out.slice(0, 8);
         },
         qualToggleLang(langId) {
             const x = this.qualOf(this.qual.profId);
@@ -485,10 +491,10 @@ document.addEventListener('alpine:init', () => {
             return { all: this.subjects.length, none: this.subjects.length - covered, covered };
         },
         get qualSubjectList() {
-            const q = this.qual, s = q.subjSearch.trim().toLowerCase(), f = q.subjFilter, m = this.qualSubjectCounts;
-            return this.subjects.filter(x => (!s || x.name.toLowerCase().includes(s) || (x.code || '').toLowerCase().includes(s))
+            const q = this.qual, s = q.subjSearch.trim().toLowerCase(), f = q.subjFilter, m = this.qualSubjectCounts, dp = q.subjDept;
+            return this.subjects.filter(x => (!dp || (dp === 'none' ? !x.departmentId : x.departmentId === dp)) && (!s || x.name.toLowerCase().includes(s) || (x.code || '').toLowerCase().includes(s))
                 && (f === 'all' || (f === 'none' ? !m.has(x.id) : m.has(x.id))))
-                .map(x => ({ id: x.id, name: x.name, code: x.code, count: m.get(x.id) || 0 }))
+                .map(x => ({ id: x.id, name: x.name, code: x.code, dept: x.departmentCode || '', count: m.get(x.id) || 0 }))
                 .sort((a, b) => a.name.localeCompare(b.name, 'ro'));
         },
         get qualSubject() { return this.subjects.find(s => s.id === this.qual.subjectId) || null; },
@@ -1104,18 +1110,29 @@ document.addEventListener('alpine:init', () => {
             } catch (err) { this.notify(`Eroare: ${err.message}`); }
         },
 
+        // === GRUPE: filtru pe departament ===
+        get groupListShown() {
+            const f = this.groupDeptFilter;
+            return this.groups.filter(g => !f || (f === 'none' ? !g.departmentId : g.departmentId === f));
+        },
+
         // === DISCIPLINE (CREATE / EDIT) ===
+        get subjectListShown() {
+            const t = this.subjectSearch.trim().toLowerCase(), f = this.subjectDeptFilter;
+            return this.subjects.filter(s => (!t || s.name.toLowerCase().includes(t) || (s.code || '').toLowerCase().includes(t))
+                && (!f || (f === 'none' ? !s.departmentId : s.departmentId === f)));
+        },
         editSubject(subj) {
             this.isEditingSubject = true;
             this.drawer = 'subject';
             this.editingSubjectId = subj.id;
-            this.subjectForm = { code: subj.code, name: subj.name, credits: subj.credits, totalHours: subj.totalHours, description: subj.description || '' };
+            this.subjectForm = { code: subj.code, name: subj.name, credits: subj.credits, totalHours: subj.totalHours, description: subj.description || '', departmentId: subj.departmentId || '' };
         },
         cancelSubjectEdit() {
             this.isEditingSubject = false;
             this.drawer = null;
             this.editingSubjectId = null;
-            this.subjectForm = { code: '', name: '', credits: 5, totalHours: 120, description: '' };
+            this.subjectForm = { code: '', name: '', credits: 5, totalHours: 120, description: '', departmentId: '' };
         },
         async submitSubject() {
             try {
@@ -1125,7 +1142,8 @@ document.addEventListener('alpine:init', () => {
                 const payload = {
                     ...this.subjectForm,
                     credits: parseInt(this.subjectForm.credits),
-                    totalHours: parseInt(this.subjectForm.totalHours)
+                    totalHours: parseInt(this.subjectForm.totalHours),
+                    departmentId: this.subjectForm.departmentId || null
                 };
                 if (this.isEditingSubject) {
                     await ApiService.updateSubject(this.editingSubjectId, payload);
@@ -1212,14 +1230,15 @@ document.addEventListener('alpine:init', () => {
                 curriculumId: grp.curriculumId,
                 yearOfStudy: grp.yearOfStudy,
                 languageId: grp.languageId,
-                studentCount: grp.studentCount
+                studentCount: grp.studentCount,
+                departmentId: grp.departmentId || ''
             };
         },
         cancelGroupEdit() {
             this.isEditingGroup = false;
             this.drawer = null;
             this.editingGroupId = null;
-            this.groupForm = { code: '', studyProgramId: '', curriculumId: '', yearOfStudy: 1, languageId: '', studentCount: 20 };
+            this.groupForm = { code: '', studyProgramId: '', curriculumId: '', yearOfStudy: 1, languageId: '', studentCount: 20, departmentId: '' };
         },
         async submitGroup() {
             try {
@@ -1233,7 +1252,8 @@ document.addEventListener('alpine:init', () => {
                     curriculumId: this.groupForm.curriculumId,
                     languageId: this.groupForm.languageId,
                     yearOfStudy: parseInt(this.groupForm.yearOfStudy),
-                    studentCount: parseInt(this.groupForm.studentCount)
+                    studentCount: parseInt(this.groupForm.studentCount),
+                    departmentId: this.groupForm.departmentId || null
                 };
 
                 if (this.isEditingGroup) {

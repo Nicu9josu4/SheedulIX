@@ -86,6 +86,10 @@ public class Subject
     public int TotalHours { get; set; }
     public bool Active { get; set; } = true;
 
+    /// <summary>Departamentul (catedra) care asigură disciplina; opțional.</summary>
+    public Guid? DepartmentId { get; set; }
+    public Department? Department { get; set; }
+
     public ICollection<ProfessorSubject> QualifiedProfessors { get; set; } = new List<ProfessorSubject>();
 }
 
@@ -151,6 +155,10 @@ public class Group
     /// <summary>Anul în care a început cohorta (ex. 2026). Determină curriculumul atribuit.</summary>
     public int? EntryYear { get; set; }
     public int StudentCount { get; set; }
+
+    /// <summary>Departamentul care gestionează grupa; opțional.</summary>
+    public Guid? DepartmentId { get; set; }
+    public Department? Department { get; set; }
 
     public ICollection<Subgroup> Subgroups { get; set; } = new List<Subgroup>();
 }

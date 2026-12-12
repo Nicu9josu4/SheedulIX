@@ -394,7 +394,15 @@
                 <!-- DISCIPLINE VIEW CU FORMULAR SPAN-URI & TABEL EDITARE -->
                 <div x-show="currentTab === 'subjects'" x-cloak class="space-y-6">
                     <div class="flex items-center justify-between gap-3">
-                    <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="subjects.length"></span> discipline</p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="subjectListShown.length"></span> / <span x-text="subjects.length"></span> discipline</p>
+                        <label class="flex items-center gap-2 border border-slate-300 rounded-lg px-3 bg-white"><i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i><input type="search" x-model="subjectSearch" aria-label="Caută disciplină" placeholder="Caută disciplină" class="py-2 text-sm bg-transparent outline-none w-52"></label>
+                        <select x-model="subjectDeptFilter" aria-label="Filtru departament" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="">Toate departamentele</option>
+                            <option value="none" x-text="'Fără departament (' + subjects.filter(s => !s.departmentId).length + ')'"></option>
+                            <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' (' + subjects.filter(s => s.departmentId === d.id).length + ')'"></option></template>
+                        </select>
+                    </div>
                     <div class="flex gap-2"><button type="button" @click="openDrawer('subject')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă disciplină</button></div>
                     </div>
                     
@@ -410,6 +418,13 @@
                                 <div>
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Nume Disciplină</span>
                                     <input type="text" x-model="subjectForm.name" required class="w-full px-3 py-2 border rounded text-sm">
+                                </div>
+                                <div>
+                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Departament</span>
+                                    <select x-model="subjectForm.departmentId" class="w-full px-3 py-2 border rounded text-sm bg-white">
+                                        <option value="">— nealocat —</option>
+                                        <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' · ' + d.name"></option></template>
+                                    </select>
                                 </div>
                                 <div>
                                     <span class="block text-xs font-semibold text-slate-600 mb-1">Număr Credite</span>
@@ -436,16 +451,18 @@
                                     <tr>
                                         <th class="p-3">Cod</th>
                                         <th class="p-3">Nume Disciplină</th>
+                                        <th class="p-3">Departament</th>
                                         <th class="p-3">Credite</th>
                                         <th class="p-3">Total Ore</th>
                                         <th class="p-3 text-right">Acțiuni</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y text-sm">
-                                    <template x-for="s in subjects" :key="s.id">
+                                    <template x-for="s in subjectListShown" :key="s.id">
                                         <tr class="hover:bg-slate-50">
                                             <td class="p-3 font-semibold" x-text="s.code"></td>
                                             <td class="p-3" x-text="s.name"></td>
+                                            <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs font-bold" :class="s.departmentId ? 'bg-indigo-50 text-indigo-800' : 'bg-slate-100 text-slate-500'" x-text="s.departmentCode || '—'"></span></td>
                                             <td class="p-3" x-text="s.credits"></td>
                                             <td class="p-3" x-text="s.totalHours + ' h'"></td>
                                             <td class="p-3 text-right">
@@ -685,7 +702,13 @@
                 <!-- GRUPE VIEW CU TABEL DE EDITARE -->
                 <div x-show="currentTab === 'groups'" x-cloak class="space-y-6">
                     <div class="flex items-center justify-between gap-3">
-                    <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="groups.length"></span> grupe</p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <p class="text-sm text-slate-500"><span class="font-semibold text-slate-700" x-text="groupListShown.length"></span> / <span x-text="groups.length"></span> grupe</p>
+                        <select x-model="groupDeptFilter" aria-label="Filtru departament" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="">Toate departamentele</option>
+                            <option value="none" x-text="'Fără departament (' + groups.filter(g => !g.departmentId).length + ')'"></option>
+                            <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' (' + groups.filter(g => g.departmentId === d.id).length + ')'"></option></template>
+                        </select></div>
                     <div class="flex gap-2"><button type="button" @click="openDrawer('group')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-semibold"><i class="fa-solid fa-plus"></i>Adaugă grupă</button></div>
                     </div>
                     
@@ -725,6 +748,13 @@
                                         </template>
                                     </select>
                                 </div>
+                                <div>
+                                    <span class="block text-xs font-semibold text-slate-600 mb-1">Departament</span>
+                                    <select x-model="groupForm.departmentId" class="w-full px-3 py-2 border rounded text-sm bg-white">
+                                        <option value="">— nealocat —</option>
+                                        <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' · ' + d.name"></option></template>
+                                    </select>
+                                </div>
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
                                         <span class="block text-xs font-semibold text-slate-600 mb-1">An Studiu</span>
@@ -748,6 +778,7 @@
                                 <thead class="bg-slate-50 border-b text-xs text-slate-500 uppercase">
                                     <tr>
                                         <th class="p-3">Grupă</th>
+                                        <th class="p-3">Departament</th>
                                         <th class="p-3">An</th>
                                         <th class="p-3">Studenți</th>
                                         <th class="p-3">Subgrupe</th>
@@ -755,9 +786,10 @@
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y text-sm">
-                                    <template x-for="g in groups" :key="g.id">
+                                    <template x-for="g in groupListShown" :key="g.id">
                                         <tr class="hover:bg-slate-50">
                                             <td class="p-3 font-semibold" x-text="g.code"></td>
+                                            <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs font-bold" :class="g.departmentId ? 'bg-indigo-50 text-indigo-800' : 'bg-slate-100 text-slate-500'" x-text="(departments.find(d => d.id === g.departmentId) || {}).code || '—'"></span></td>
                                             <td class="p-3" x-text="'Anul ' + g.yearOfStudy"></td>
                                             <td class="p-3" x-text="g.studentCount"></td>
                                             <td class="p-3">
@@ -1197,14 +1229,14 @@
                                     <div x-show="qualAddMatches.length" class="mt-2 border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden bg-white shadow-sm">
                                         <template x-for="s in qualAddMatches" :key="s.id">
                                             <button type="button" @click="qualAddSubject(s.id)" class="w-full text-left flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-indigo-50">
-                                                <span class="font-semibold" x-text="s.name"></span><span class="text-xs text-slate-500 font-mono" x-text="s.code"></span>
+                                                <span class="font-semibold" x-text="s.name"></span><span class="text-xs text-slate-500"><span x-text="s.departmentCode || ''" class="font-bold text-indigo-700 mr-2"></span><span class="font-mono" x-text="s.code"></span></span>
                                             </button>
                                         </template>
                                     </div>
                                     <p x-show="qual.addSearch.trim() && !qualAddMatches.length" class="mt-2 text-sm text-slate-500">Nicio disciplină nu corespunde (sau sunt deja adăugate).</p>
                                 </div>
                                 <div x-show="qualSuggestions.length">
-                                    <div class="text-xs font-bold text-slate-600 mb-2">Sugestii: colegii din același departament predau</div>
+                                    <div class="text-xs font-bold text-slate-600 mb-2">Sugestii: disciplinele departamentului și cele predate de colegi</div>
                                     <div class="flex flex-wrap gap-2">
                                         <template x-for="s in qualSuggestions" :key="s.id">
                                             <button type="button" @click="qualAddSubject(s.id)" class="border-2 border-dashed border-indigo-400 bg-white text-indigo-800 hover:bg-indigo-50 rounded-full px-3.5 py-2 text-xs font-semibold min-h-[40px]" x-text="'+ ' + s.name"></button>
@@ -1222,6 +1254,11 @@
                                 <label class="flex items-center gap-2 border border-slate-300 rounded-lg px-3 focus-within:ring-2 focus-within:ring-indigo-500">
                                     <i class="fa-solid fa-magnifying-glass text-slate-500 text-sm"></i>
                                     <input type="search" x-model="qual.subjSearch" aria-label="Caută disciplină" :placeholder="'Caută disciplină (' + subjects.length + ')'" class="flex-1 min-w-0 py-2.5 text-sm bg-transparent outline-none"></label>
+                                <select x-model="qual.subjDept" aria-label="Departament" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+                                    <option value="">Toate departamentele</option>
+                                    <option value="none">Fără departament</option>
+                                    <template x-for="d in departments" :key="d.id"><option :value="d.id" x-text="d.code + ' · ' + d.name"></option></template>
+                                </select>
                                 <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtru discipline">
                                     <button type="button" @click="qual.subjFilter = 'all'" :aria-pressed="qual.subjFilter === 'all'" :class="qual.subjFilter === 'all' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Toate · ' + qualSubjectFilterCounts.all"></button>
                                     <button type="button" @click="qual.subjFilter = 'none'" :aria-pressed="qual.subjFilter === 'none'" :class="qual.subjFilter === 'none' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'" class="px-3 py-1.5 rounded-full border text-xs font-semibold" x-text="'Fără profesor · ' + qualSubjectFilterCounts.none"></button>
@@ -1233,7 +1270,7 @@
                                     <button type="button" @click="qual.subjectId = s.id; qual.profAddSearch = ''" :aria-current="qual.subjectId === s.id"
                                             :class="qual.subjectId === s.id ? 'bg-indigo-50 shadow-[inset_3px_0_0_#4f46e5]' : 'hover:bg-slate-50'"
                                             class="w-full text-left flex items-center gap-3 px-4 py-3">
-                                        <span class="flex-1 min-w-0 text-sm font-semibold text-slate-900 leading-snug" x-text="s.name"></span>
+                                        <span class="flex-1 min-w-0"><span class="block text-sm font-semibold text-slate-900 leading-snug" x-text="s.name"></span><span x-show="s.dept" class="block text-[11px] font-bold text-indigo-700" x-text="s.dept"></span></span>
                                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap" :class="s.count ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'" x-text="s.count + ' prof.'"></span>
                                     </button>
                                 </template>
@@ -1245,7 +1282,7 @@
                             <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <h2 class="text-xl font-bold text-slate-900" x-text="qualSubject ? qualSubject.name : ''"></h2>
-                                    <p class="text-sm text-slate-600 mt-1 font-mono" x-text="qualSubject ? qualSubject.code : ''"></p>
+                                    <p class="text-sm text-slate-600 mt-1"><span class="font-mono" x-text="qualSubject ? qualSubject.code : ''"></span><span x-show="qualSubject && qualSubject.departmentCode" class="ml-2 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 text-xs font-bold" x-text="qualSubject ? qualSubject.departmentCode : ''"></span></p>
                                 </div>
                                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="qualIn.length ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'" x-text="qualIn.length ? qualIn.length + ' profesori calificați' : 'niciun profesor'"></span>
                             </div>

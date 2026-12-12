@@ -147,6 +147,9 @@ public class AcademicApiController : ControllerBase
     [HttpPost("groups")]
     public async Task<IActionResult> CreateGroup([FromBody] Group group)
     {
+        if (group.DepartmentId is { } did && !await _context.Departments.AnyAsync(d => d.Id == did))
+            return BadRequest(new { Error = "Departamentul ales nu există." });
+        group.Department = null;
         _context.Groups.Add(group);
         await _context.SaveChangesAsync();
         return Ok(group);
@@ -170,12 +173,21 @@ public class AcademicApiController : ControllerBase
     [HttpGet("subjects")]
     public async Task<IActionResult> GetSubjects()
     {
-        return Ok(await _context.Subjects.Where(s => s.Active).ToListAsync());
+        return Ok(await _context.Subjects.Where(s => s.Active)
+            .Select(s => new
+            {
+                s.Id, s.Code, s.Name, s.Description, s.Credits, s.TotalHours, s.Active,
+                s.DepartmentId,
+                DepartmentCode = s.Department != null ? s.Department.Code : null
+            }).ToListAsync());
     }
 
     [HttpPost("subjects")]
     public async Task<IActionResult> CreateSubject([FromBody] Subject subject)
     {
+        if (subject.DepartmentId is { } did && !await _context.Departments.AnyAsync(d => d.Id == did))
+            return BadRequest(new { Error = "Departamentul ales nu există." });
+        subject.Department = null;
         _context.Subjects.Add(subject);
         await _context.SaveChangesAsync();
         return Ok(subject);
